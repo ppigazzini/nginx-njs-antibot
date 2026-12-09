@@ -5,9 +5,14 @@
 - nginx with
   [`ngx_http_js_module`](https://nginx.org/en/docs/http/ngx_http_js_module.html)
   and
-  [`ngx_http_auth_request_module`](https://nginx.org/en/docs/http/ngx_http_auth_request_module.html).
-  CI runs the module under njs 0.8.2 on Ubuntu 24.04 and njs 0.9.4 on Ubuntu
-  26.04; the newest library method it uses is `String.prototype.startsWith`.
+  [`ngx_http_auth_request_module`](https://nginx.org/en/docs/http/ngx_http_auth_request_module.html),
+  and `js_engine qjs;` in the `http` block with njs 1.0.1 or later.
+  [decisions](decisions.md#the-gate) says why. The module also runs under
+  the njs engine, nginx's default, which nginx.org deprecates.
+  `/__antibot_status` names the engine and the njs version.
+  [development](development.md#continuous-integration) lists the nginx and
+  njs versions CI runs it under; the newest library method it uses is
+  `String.prototype.startsWith`.
 - `ANTIBOT_SECRET` in the environment nginx starts in, exported to the
   workers with `env ANTIBOT_SECRET;`, at least 32 characters. A reload keeps
   the secret the master started with, so rotating it, after a leak or

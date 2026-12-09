@@ -1377,6 +1377,30 @@ await section("the counters report what the module did", async () => {
     }
 });
 
+/* status() names the engine from the njs global, where njs.dump() exists under
+   the njs engine only. node has no njs global. Under nginx the lane checks the
+   name against the js_engine it configured. */
+await section("status names the engine", async () => {
+    const engine = () => {
+        const r = makeR(null);
+        mod.status(r);
+        const m = /^engine (.*)$/m.exec(r.body);
+        return m === null ? null : m[1];
+    };
+    const saved = Object.getOwnPropertyDescriptor(globalThis, 'njs');
+    try {
+        delete globalThis.njs;
+        check(engine() === 'unknown', 'with no njs global, status named ' + engine());
+        globalThis.njs = { version: '1.0.2', dump() { return ''; } };
+        check(engine() === 'njs 1.0.2', 'with njs.dump, status named ' + engine());
+        globalThis.njs = { version: '1.0.2' };
+        check(engine() === 'QuickJS 1.0.2', 'without njs.dump, status named ' + engine());
+    } finally {
+        delete globalThis.njs;
+        if (saved !== undefined) Object.defineProperty(globalThis, 'njs', saved);
+    }
+});
+
 await section("the embedded programs match the files they came from", async () => {
     /* build.sh writes three files into the module as JavaScript strings,
        escaping in awk. Decoding them back is what checks that escaping. */

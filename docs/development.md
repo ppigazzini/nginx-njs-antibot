@@ -131,10 +131,26 @@ as broken.
 ./test/nginx/check.sh                  # dist/antibot.js on port 8443
 ./test/nginx/check.sh dist/antibot.js 8443
 NGINX_MODULES=/path/to/modules ./test/nginx/check.sh   # njs outside the system paths
+NJS_ENGINE=qjs ./test/nginx/check.sh   # js_engine qjs; njs by default
 ```
 
 Serves `examples/nginx.conf.example` under a real nginx with two workers and
 drives the module through njs, which is the only place it runs outside node.
+`NJS_ENGINE` writes `js_engine` into the config, and the lane fails unless
+`/__antibot_status` names that engine, or `njs` when it is unset.
+
+`test/nginx/nginx-org.sh` unpacks nginx and the njs module from nginx.org's
+packages for the running Ubuntu release, without installing them, after
+checking the release index against the signing keys nginx.org lists, the
+package list against the index and each package against the list:
+
+```sh
+./test/nginx/nginx-org.sh mainline 1.31.11 1.0.2 /tmp/nginx-org
+PATH=/tmp/nginx-org/root/usr/sbin:$PATH \
+NGINX_MODULES=/tmp/nginx-org/root/usr/lib/nginx/modules \
+NJS_ENGINE=qjs ./test/nginx/check.sh
+```
+
 The config, certificate and module go under a temporary prefix that is
 removed on exit, so it needs no privilege and touches nothing outside it. It
 asserts the gate, the status and headers, the documented policy, a setting
@@ -253,8 +269,13 @@ against a stub `gh`, and checks that `release.yml` runs the gate before the
 build and before signing, on every push, because a release runs them once.
 
 The `example` job runs `test/nginx/check.sh`, the [nginx lane](#under-nginx),
-on `ubuntu-24.04` and `ubuntu-26.04`, under the njs each ships. It is the only
-place the module runs in njs, not node. It then runs
+in six configurations: on `ubuntu-24.04` and `ubuntu-26.04` under the nginx
+and njs each ships, njs 0.8.2 and 0.9.4, under the njs engine; and on `ubuntu-26.04` under nginx.org's mainline and
+stable packages, unpacked by `test/nginx/nginx-org.sh`, each under
+`js_engine njs` and `js_engine qjs`. `NGINX_MAINLINE`, `NGINX_STABLE` and
+`NJS` in `build.yml` pin those versions, and the job writes a warning when a
+channel has a newer one; raise them by hand. The lane is the only place the
+module runs in njs, not node. On the two Ubuntu images the job then runs
 `test/browser/page.mjs` in the runner's Chrome, once on the wasm solver and
 once with the JIT off, so the page solves, sends its report and is accepted
 under the documented policy in a real browser.

@@ -144,6 +144,9 @@ const MUTANTS = [
      [['const COOKIE_TTL = null;', 'const COOKIE_TTL = 1;'],
       ['return v < floor ? "is below twice WINDOW_SIZE=" + floor : null;',
        'return null;']]],
+    ['status names one engine whatever runs', 'module',
+     [['return (typeof njs.dump === "function" ? "njs" : "QuickJS") + " " + njs.version;',
+       'return "njs " + njs.version;']]],
 ];
 
 const base = fs.readFileSync(MODULE, 'utf8');

@@ -79,8 +79,9 @@ A request answered 401 goes through `error_page 401` to the challenge page,
 so its cost is `check()` and the page build. A request with no cookie takes
 that path, and a client sending one request per address takes it every time.
 
-Under nginx the module runs in njs, which runs its top-level code again for
-every request ([decisions](decisions.md#the-build)). Measured with
+Under nginx's default engine, njs, the module's top-level code runs again for
+every request, and under QuickJS once per context
+([decisions](decisions.md#the-gate)). Measured with
 `test/bench/njs-cost.mjs` under nginx 1.24.0 and njs 0.8.2 on the core above
 and its hyperthread, one worker, as each handler's median latency less that
 of a location njs does not run, seven rounds of 500 requests, three runs on

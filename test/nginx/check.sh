@@ -6,6 +6,12 @@
 # Usage:
 #   ./test/nginx/check.sh                 dist/antibot.js, port 8443
 #   ./test/nginx/check.sh dist/antibot.js 8443
+#   NJS_ENGINE=qjs ./test/nginx/check.sh  under js_engine qjs
+#
+# NJS_ENGINE, njs or qjs, is written into the http block as js_engine; unset,
+# nginx runs its default, njs. The lane fails unless status() names the
+# engine asked for. NGINX_MODULES names a directory holding
+# ngx_http_js_module.so ahead of the usual ones.
 #
 # Needs nginx with ngx_http_js_module, openssl, python3 and node. The module,
 # a certificate and a config are written under a temporary prefix and removed
@@ -17,6 +23,12 @@ readonly PORT=${2:-8443}
 ROOT=$(cd "$(dirname "$0")/../.." && pwd -P)
 readonly ROOT
 readonly URL=https://localhost:$PORT
+readonly NJS_ENGINE=${NJS_ENGINE:-}
+case "$NJS_ENGINE" in
+    "") engine_sed=() ;;
+    njs | qjs) engine_sed=(-e "/^http {/a \\    js_engine             $NJS_ENGINE;") ;;
+    *) echo "NJS_ENGINE is '$NJS_ENGINE', not njs or qjs" >&2; exit 2 ;;
+esac
 
 cd "$ROOT"
 [ -f "$MODULE" ] || { echo "$MODULE not found; run ./build.sh first" >&2; exit 2; }
@@ -99,6 +111,7 @@ sed -e "s|^load_module .*|load_module $module_so;|" \
     -e "/^http {/a \\    fastcgi_temp_path     $TMP/fastcgi;" \
     -e "/^http {/a \\    uwsgi_temp_path       $TMP/uwsgi;" \
     -e "/^http {/a \\    scgi_temp_path        $TMP/scgi;" \
+    "${engine_sed[@]}" \
     -e "s|listen              443 ssl;|listen              $PORT ssl;|" \
     -e "s|/etc/letsencrypt/live/SERVER_NAME/fullchain.pem|$TMP/localhost.crt|" \
     -e "s|/etc/letsencrypt/live/SERVER_NAME/privkey.pem|$TMP/localhost.key|" \
@@ -133,6 +146,16 @@ echo "== serving $MODULE on $PORT =="
 start_nginx
 
 # ------------------------------------------------------------- the assertions
+
+echo "== the engine =="
+
+engine=$(curl -ks "$URL/__antibot_status" | sed -n 's/^engine //p')
+case "${NJS_ENGINE:-njs}" in
+    njs) want=njs ;;
+    qjs) want=QuickJS ;;
+esac
+[ "${engine%% *}" = "$want" ] || fail "status names the engine '$engine', not $want"
+ok "the module runs under $engine"
 
 echo "== the gate =="
 

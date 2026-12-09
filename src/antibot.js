@@ -59,8 +59,9 @@ function fail_config(message) {
     return true;
 }
 
-// njs runs this file again for every request, so CONFIG_WARNINGS is full
-// again on the next request and draining it here does not carry. The shared
+// The njs engine runs this file again for every request, so CONFIG_WARNINGS
+// is full again on the next request and draining it here does not carry;
+// QuickJS runs it once per context, so each new context fills it. The shared
 // dictionary outlives the request and a reload, and holds a digest of the
 // warnings last written: a request whose warnings have that digest skips
 // them, and a reload that brings different ones writes those once. Without
@@ -738,8 +739,8 @@ const PAGE_TEMPLATE = "";
 // The template split on its __ANTIBOT_*__ tokens, text and tokens
 // alternating, and joined with values per request. Substituting into the
 // assembled page would put its length, mostly the solver, into the cost of
-// serving it. The split scans with indexOf: njs runs this file for every
-// request, and under njs 0.8.2 String.prototype.split with a regular
+// serving it. The split scans with indexOf: the njs engine runs this file for
+// every request, and under njs 0.8.2 String.prototype.split with a regular
 // expression took about 10 ms of each one on the reference machine.
 const PAGE_PARTS = (function () {
     const parts = [];
@@ -875,6 +876,15 @@ function report(r) {
 // The counters, as text. Restrict the location that serves it: the numbers
 // say how much of the traffic is being challenged, which is not a visitor's
 // business.
+// The engine status() names: njs.dump() exists under the njs engine and not
+// under QuickJS (https://nginx.org/en/docs/njs/engine.html).
+function engine_name() {
+    if (typeof njs !== "object" || njs === null) {
+        return "unknown";
+    }
+    return (typeof njs.dump === "function" ? "njs" : "QuickJS") + " " + njs.version;
+}
+
 function status(r) {
     report_config(r);
     r.headersOut["Content-Type"] = "text/plain; charset=utf-8";
@@ -882,6 +892,7 @@ function status(r) {
 
     const dict = stats_dict();
     let body = "version " + ANTIBOT_VERSION + "\n" +
+               "engine " + engine_name() + "\n" +
                "bits " + POW_BITS_EFFECTIVE + "\n" +
                "window " + WINDOW_SIZE_EFFECTIVE + "\n";
     if (dict === null) {

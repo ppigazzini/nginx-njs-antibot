@@ -138,9 +138,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-26.04]
+        include:
+          # The nginx and njs each image ships, under the njs engine.
+          - os: ubuntu-24.04
+          - os: ubuntu-26.04
+          # nginx.org's packages, under each engine.
+          - {os: ubuntu-26.04, channel: mainline, engine: njs}
+          - {os: ubuntu-26.04, channel: mainline, engine: qjs}
+          - {os: ubuntu-26.04, channel: stable, engine: njs}
+          - {os: ubuntu-26.04, channel: stable, engine: qjs}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    env:
+      # nginx.org's newest in each channel, raised by hand. The unpack step
+      # writes a warning when a channel has a newer one.
+      NGINX_MAINLINE: 1.31.11
+      NGINX_STABLE: 1.30.9
+      NJS: 1.0.2
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -153,13 +167,29 @@ jobs:
           name: antibot
           path: dist
       - name: install nginx and the njs module
+        if: ${{ !matrix.channel }}
         run: sudo apt-get update && sudo apt-get install -y nginx libnginx-mod-http-js
+      - name: unpack nginx and the njs module from nginx.org
+        if: ${{ matrix.channel }}
+        env:
+          CHANNEL: ${{ matrix.channel }}
+        run: |
+          if [ "$CHANNEL" = mainline ]; then
+            version=$NGINX_MAINLINE
+          else
+            version=$NGINX_STABLE
+          fi
+          ./test/nginx/nginx-org.sh "$CHANNEL" "$version" "$NJS" "$RUNNER_TEMP/nginx-org"
+          echo "$RUNNER_TEMP/nginx-org/root/usr/sbin" >> "$GITHUB_PATH"
+          echo "NGINX_MODULES=$RUNNER_TEMP/nginx-org/root/usr/lib/nginx/modules" >> "$GITHUB_ENV"
       - name: shellcheck
-        run: shellcheck test/nginx/check.sh test/native/check.sh test/release/check.sh test/release/guards.sh test/release/gate.sh build.sh
+        run: shellcheck test/nginx/check.sh test/nginx/nginx-org.sh test/native/check.sh test/release/check.sh test/release/guards.sh test/release/gate.sh build.sh
       # The whole lane is a script, so it runs on a developer's machine the
       # way test/native/check.sh does. It writes its config, certificate and
       # module under a temporary prefix and needs no privilege.
       - name: run the module under nginx
+        env:
+          NJS_ENGINE: ${{ matrix.engine }}
         run: ./test/nginx/check.sh dist/antibot.js 8443
       # The page in a real browser, under the policy the example sets: once on
       # the wasm solver, and once with the JIT off, where Chromium has no
@@ -167,6 +197,7 @@ jobs:
       # page this job serves, and runs without its sandbox, which needs user
       # namespaces the runner image restricts.
       - name: the page in Chromium
+        if: ${{ !matrix.channel }}
         run: |
           chrome=$(command -v google-chrome)
           "$chrome" --version

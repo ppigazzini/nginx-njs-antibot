@@ -62,6 +62,20 @@ so a shared cache entry would hand one identity's challenge to another.
 
 ## The gate
 
+**The documented engine is QuickJS.** nginx.org deprecates the njs engine,
+nginx's default, since njs 1.0.0 and directs new configurations to QuickJS
+([`js_engine`](https://nginx.org/en/docs/http/ngx_http_js_module.html#js_engine)).
+njs 1.0.1 fixed QuickJS's reuse of a context after an internal redirect
+([changes](https://nginx.org/en/docs/njs/changes.html)), and the challenge
+is served through one, `error_page 401 =`, so the floor is njs 1.0.1. The
+njs engine runs the module's top-level code again for every request; QuickJS
+runs it once for each context, and a context serves one request at a time
+from a pool of `js_context_reuse` per worker
+([integration](https://nginx.org/en/docs/njs/integration.html)). Nothing a
+request writes to a module variable reaches every later request under either
+engine, so the module keeps its state in the shared zone and behaves the
+same under both; the nginx lane runs it under each.
+
 **The difficulty in the page is advisory, and the server verifies with its
 own.** `pow_valid` reads `POW_BITS_EFFECTIVE`, and a cookie carries a slot and
 a nonce and no field for a difficulty, so nothing a request sends selects the
@@ -144,11 +158,13 @@ so `ANTIBOT_WINDOW_SIZE=86400` alone was reported as a lifetime below twice
 the window. `null` means twice the window the module runs with.
 
 **A configuration warning is written once per set, through the shared
-zone.** njs runs the module's top-level code again for every request: under
-njs 0.8.2 a constant computed there held a new value on each request, on each
-worker and after a reload. Anything a request writes to a module variable is
-gone before the next one reads it, so draining a list of warnings repeats
-them on every request, at `error`, which is nginx's default level. The zone
+zone.** Under the njs engine the module's top-level code runs again for
+every request: under njs 0.8.2 a constant computed there held a new value on
+each request, on each worker and after a reload. Anything a request writes to
+a module variable is then gone before the next one reads it, so draining a
+list of warnings repeats them on every request, at `error`, which is nginx's
+default level; under QuickJS each new context repeats them
+([the gate](#the-gate)). The zone
 records a digest of the warnings written. A flag recorded only that some
 warning had been written, and the zone outlives a reload, so a bad value a
 reload brought in was used silently until a stop and a start. With the
@@ -171,11 +187,13 @@ quote or a brace wrong in the page reached a browser rather than the build.
 template is `src/page.html`, 4.6 KB, and the solver goes in as a value, so
 the split scans the template and never the 20 KB page. Substituting into the
 assembled page would put its length, which is mostly the embedded solver,
-into the cost of serving one. node splits once; njs runs the module for every
-request, so there the split runs per request.
+into the cost of serving one. node splits once; the njs engine runs the
+module for every request, so there the split runs per request, and QuickJS
+runs it once per context.
 
-**The template is split with `indexOf`, not a regular expression.** njs runs
-the module's top-level code for every request that reaches it, and node,
+**The template is split with `indexOf`, not a regular expression.** The njs
+engine runs the module's top-level code for every request that reaches it,
+and node,
 where the suites and `test/bench/cost.mjs` run, evaluates it once. With
 `PAGE_TEMPLATE.split(/(__ANTIBOT_[A-Z0-9_]+__)/)` at the top, `check()` cost
 8.7 ms a request under nginx 1.24.0 and njs 0.8.2, where node measured

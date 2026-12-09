@@ -145,6 +145,7 @@ catch-all and the backend, one request per solve, and nothing is counted.
 
 ```
 version 0.0.3
+engine QuickJS 1.0.2
 bits 22
 window 21600
 zone antibot
@@ -157,8 +158,10 @@ solved_js 0
 solved_slow 0
 ```
 
-njs runs the module again for every request, so a counter in a module
-variable is reset before anything reads it. The counters live in a shared
+`engine` names the JavaScript engine running the module, `njs` or
+`QuickJS`, and the njs version. A counter in a module variable would reach
+neither every request nor every worker
+([decisions](decisions.md#the-gate)). The counters live in a shared
 dictionary, which outlives the request and is shared across workers:
 
 ```nginx
