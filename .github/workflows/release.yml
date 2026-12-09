@@ -47,6 +47,7 @@ jobs:
     uses: $/.github/workflows/build.yml
     with:
       docs: false
+      cache: false
 
   publish:
     needs: verify

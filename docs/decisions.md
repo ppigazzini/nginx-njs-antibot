@@ -337,8 +337,9 @@ release none of them made.
 **A release run restores and saves no cache.** `release.yml` sets
 `cache-mode: none`, which GitHub enforces with the token each job receives and
 applies to the jobs of `build.yml`, so no entry another run wrote reaches the
-build that is signed. In a release the fuzzer starts from one random seed,
-not the corpus earlier runs accumulated.
+build that is signed. A release passes `cache: false` to `build.yml`, so
+the fuzz corpus step does not run, and the fuzzer starts from one random
+seed, not the corpus earlier runs accumulated.
 
 **A release does not build the site.** `docs.yml` publishes it from `main`,
 and `antibot.js` is the only file a release ships, so the site's toolchain

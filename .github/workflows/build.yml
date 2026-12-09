@@ -11,6 +11,10 @@ on:
         description: Build the documentation site
         type: boolean
         default: true
+      cache:
+        description: Restore and save the fuzz corpus in the Actions cache
+        type: boolean
+        default: true
     outputs:
       antibot-sha256:
         description: SHA-256 of the dist/antibot.js the build job uploaded
@@ -223,8 +227,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clang libclang-rt-dev libssl-dev valgrind
-      # Coverage accumulates only if the corpus outlives the run.
-      - uses: actions/cache@v6.1.0
+      # Coverage accumulates only if the corpus outlives the run. A release
+      # runs under cache-mode: none and skips the step.
+      - if: ${{ inputs.cache }}
+        uses: actions/cache@v6.1.0
         with:
           path: test/native/corpus
           key: fuzz-corpus-${{ github.run_id }}
