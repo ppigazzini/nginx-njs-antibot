@@ -167,8 +167,10 @@ unreachable. A correct client exhausts it with probability `e^-64`.
 
 **`pow_solve` takes the nonce base as a `double` and is not guarded against a
 negative or a NaN.** Its only caller is the page this module emits, which
-walks a non-negative integer range it computes itself, and wasm traps rather
-than corrupting memory.
+walks a non-negative integer range it computes itself. Any other double
+converts without a trap: NaN and a negative search from 0, and a start of
+2^64 or more searches from wherever the conversion lands, which differs
+between clang majors.
 
 **The JS fallback is a second implementation, not a scalar wasm build.** A
 module containing SIMD instructions fails validation as a whole on an engine

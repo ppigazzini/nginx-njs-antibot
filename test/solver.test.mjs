@@ -304,6 +304,31 @@ for (const [name, impl, where] of impls) {
 const rates = benchmark(impls.filter((i) => i[1]));
 console.log("");
 
+/* The page passes a non-negative integer start, so pow_solve() does not
+   guard it. docs/decisions.md says what the build does with any other
+   double: NaN and a negative search from 0, a start past 2^64 searches
+   from a nonce the conversion picks, and none traps. Same challenge and
+   count throughout. */
+await section("wasm SIMD: a start that is no nonce does not trap", () => {
+    const at = wasmSolver().load('ab'.repeat(32));
+    const from0 = at.solve(0, 4096, 8);
+    if (from0 === 0xffffffff) fail('no 8-bit nonce below 4096 to compare against');
+    for (const start of [NaN, -1, -0.5, -Infinity, 1e300, Infinity, 2 ** 64]) {
+        let got;
+        try {
+            got = at.solve(start, 4096, 8);
+        } catch (err) {
+            fail('solve(' + start + ') trapped: ' + err.message);
+            continue;
+        }
+        if (!(start >= 0) && got !== from0) {
+            fail('solve(' + start + ') found ' + got + ', from 0 ' + from0);
+        }
+        if (got !== 0xffffffff && got >= 4096) fail('solve(' + start + ') answered ' + got + ' past its count');
+    }
+    console.log('  NaN and negatives search from 0, found ' + from0 + '; 1e300, Infinity and 2^64 do not trap');
+});
+
 await section("verifier and solver predicates agree", checkPredicates);
 console.log("");
 
