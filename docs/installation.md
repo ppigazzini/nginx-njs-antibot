@@ -16,10 +16,9 @@
   [`ngx_http_auth_request_module`](https://nginx.org/en/docs/http/ngx_http_auth_request_module.html),
   which the packages include.
 - `ANTIBOT_SECRET` in the environment nginx starts in, exported to the
-  workers with `env ANTIBOT_SECRET;`, at least 32 characters. A reload keeps
-  the secret the master started with, so rotating it, after a leak or
-  otherwise, takes a stop and a start, and invalidates every cookie in
-  circulation. Every other setting is optional and read the same way;
+  workers with `env ANTIBOT_SECRET;`, at least 32 characters. Rotating it,
+  after a leak or otherwise, takes a stop and a start and invalidates every
+  cookie in circulation. Every other setting is optional and read the same way;
   [configuration](configuration.md) lists them and says what a reload does
   to them.
 - Every host serving the site needs the same `ANTIBOT_SECRET`,

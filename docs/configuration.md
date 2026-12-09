@@ -126,8 +126,9 @@ are refused; at the floor of 300s, 0.2% and 14%; at the default of 21600s,
 none. The page stops after two refused solves
 ([decisions](decisions.md#the-cookie)).
 
-For reference, Anubis expresses difficulty in leading zero hex digits and
-defaults to 4 or 5 of them, which is 16 to 20 bits.
+For reference, [Anubis](references.md#comparable-systems) expresses
+difficulty in leading zero hex digits and defaults to 4 or 5 of them, which
+is 16 to 20 bits.
 
 ## The solve report
 

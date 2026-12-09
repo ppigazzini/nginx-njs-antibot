@@ -101,8 +101,8 @@ mutation broke loading, not that a test saw it. A survivor, a named test that
 passed, a crash, a timeout and an anchor that no longer matches each
 fail the run. Run it with `node test/mutants.mjs [module]`.
 
-The list is fixed because a generated set has a different survivor list on
-every run. Two defects are left out because the nginx lane is what catches
+The list is fixed ([decisions](decisions.md#tests)). Two defects are left
+out because the nginx lane is what catches
 them: dropping the `nosniff` header and dropping `no-store`.
 
 `test/module-fuzz.mjs` throws random and deliberately awkward cookies,
@@ -296,11 +296,12 @@ the tag, and the tag is new or already points at the commit being released.
 against `package.json`, before the build, and in `publish` against the
 version stamped into the artifact, after checking that the file it downloaded
 has the SHA-256 the `build` job recorded. A failed GitHub API call refuses.
-`publish` creates the tag before creating the release, so the commit it names
-stays reachable. The checks are functions in `test/release/guards.sh`.
-`test/release/check.sh` runs them over a table of cases, runs `gate.sh`
-against a stub `gh`, and checks that `release.yml` runs the gate before the
-build and before signing, on every push, because a release runs them once.
+`publish` creates the tag before creating the release
+([decisions](decisions.md#the-build)). The checks are functions in
+`test/release/guards.sh`. `test/release/check.sh` runs them over a table of
+cases, runs `gate.sh` against a stub `gh`, and checks that `release.yml` runs
+the gate before the build and before signing, on every push
+([decisions](decisions.md#tests)).
 
 The `example` job runs `test/nginx/check.sh`, the [nginx lane](#under-nginx),
 on one runner, twice: under nginx.org's current mainline and stable

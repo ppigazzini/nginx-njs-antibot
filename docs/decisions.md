@@ -175,9 +175,10 @@ converts without a trap: NaN and a negative search from 0, and a start of
 2^64 or more searches from wherever the conversion lands, which differs
 between clang majors.
 
-**The JS fallback is a second implementation, not a scalar wasm build.** A
-module containing SIMD instructions fails validation as a whole on an engine
-without SIMD, even where those functions are never called.
+**The JS fallback is a second implementation, not a scalar wasm build.** It
+serves an engine without SIMD, which refuses the whole SIMD module
+([design](design.md#the-js-fallback)), and an engine without WebAssembly,
+which a scalar wasm build would not.
 
 **An invalid setting falls back and is never kept.** A setting is the first
 valid value among the environment, the constant in the source and the

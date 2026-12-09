@@ -24,9 +24,9 @@ Sources these docs rely on.
 ## Comparable systems
 
 - [Anubis](https://github.com/TecharoHQ/anubis): browser proof-of-work gate
-  using the same Hashcash construction. Expresses difficulty in leading zero
-  hex digits, defaults to 4 or 5 of them, and spawns a worker pool at
-  `hardwareConcurrency / 2`.
+  using the same Hashcash construction, with a worker pool at
+  `hardwareConcurrency / 2`. [Configuration](configuration.md#difficulty)
+  compares its default difficulty.
 
 ## Threat model
 
