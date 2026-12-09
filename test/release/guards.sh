@@ -6,24 +6,46 @@
 #
 # Each prints why it refused and returns non-zero.
 
-# The tag is v and the version. SemVer 2.0.0 states that "v1.2.3" is not a
-# semantic version and illustrates its tag as `git tag v1.2.3`, so the version
-# in package.json is 1.2.3 and the tag for it is v1.2.3.
+# The tag is v and a version core: three numbers separated by dots, none
+# with a leading zero (SemVer 2.0.0, item 2). SemVer states that "v1.2.3" is
+# not a semantic version and illustrates its tag as `git tag v1.2.3`, so the
+# version in package.json is 1.2.3 and the tag for it is v1.2.3. A pre-release
+# tag is refused: the release it made would be marked the latest. The whole
+# tag is matched, so a trailing space or newline, a path or a suffix is
+# refused before the tag reaches a URL.
 release_check_tag_shape() {
     local tag=$1
-    case "$tag" in
-        v[0-9]*)
-            return 0
-            ;;
-        [0-9]*)
-            echo "refusing to release '$tag': the tag is v$tag"
-            return 1
-            ;;
-        *)
-            echo "refusing to release '$tag': expected a tag such as v0.1.0"
-            return 1
-            ;;
-    esac
+    local core='(0|[1-9][0-9]*)'
+    if [[ $tag =~ ^v$core\.$core\.$core$ ]]; then
+        return 0
+    fi
+    if [[ v$tag =~ ^v$core\.$core\.$core$ ]]; then
+        echo "refusing to release '$tag': the tag is v$tag"
+        return 1
+    fi
+    echo "refusing to release '$tag': expected a tag such as v0.1.0"
+    return 1
+}
+
+# Whether a list printed one name per line holds the name exactly. GitHub's
+# matching-refs lists every ref that begins with the name, so the list for
+# v0.1.0 also holds v0.1.0x.
+release_listed() {
+    local name=$1
+    local list=$2
+    grep -qxF -- "$name" <<<"$list"
+}
+
+# A tag that already has a release is refused: gh release create would fail
+# after the file is signed.
+release_check_unreleased() {
+    local tag=$1
+    local releases=$2
+    if release_listed "$tag" "$releases"; then
+        echo "a release named $tag exists"
+        return 1
+    fi
+    return 0
 }
 
 # gh release create --target only applies when the tag is new, so a tag that

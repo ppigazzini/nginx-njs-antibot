@@ -13,19 +13,38 @@ on:
 permissions:
   contents: read
 
-# Releases run one at a time, and a started one is never cancelled: a publish
-# cancelled after its tag push leaves a tag with no release.
+# Releases run one at a time, and a new one never cancels a started one. A
+# run stopped between the tag and the release, by hand or by the job's
+# timeout, leaves the tag without a release; docs/development.md gives the
+# recovery.
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
+  # Refuses, before the build, a dispatch that publish would refuse after it.
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: refuse a release that disagrees
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Passed through the environment, never interpolated into the
+          # script, so a crafted input cannot become shell.
+          INPUT_TAG: ${{ inputs.tag }}
+        run: ./test/release/gate.sh preflight
+
   verify:
+    needs: preflight
     uses: $/.github/workflows/build.yml
 
   publish:
     needs: verify
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write     # push the tag and create the release
@@ -39,35 +58,15 @@ jobs:
         with:
           name: antibot
           path: dist
+      # The same guards against the file built, its digest and the version
+      # stamped in it, and against a tag or a release made during the build.
       - name: refuse a release that disagrees
         id: guards
         env:
           GH_TOKEN: ${{ github.token }}
-          # Passed through the environment, never interpolated into the
-          # script, so a crafted input cannot become shell.
           INPUT_TAG: ${{ inputs.tag }}
           BUILT_SHA256: ${{ needs.verify.outputs.antibot-sha256 }}
-        run: |
-          . ./test/release/guards.sh
-          release_check_ref "$GITHUB_REF"
-          release_check_tag_shape "$INPUT_TAG"
-          release_check_digest "$BUILT_SHA256" \
-            "$(sha256sum dist/antibot.js | cut -d' ' -f1)"
-
-          # gh api writes its error body to stdout, so a tag that does not
-          # exist yields text rather than nothing. Existence is the exit
-          # status of the refs endpoint; the commit is resolved only after.
-          existing=""
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$INPUT_TAG" \
-               >/dev/null 2>&1; then
-            existing=$(gh api "repos/$GITHUB_REPOSITORY/commits/$INPUT_TAG" --jq .sha)
-          fi
-          release_check_tag_target "$INPUT_TAG" "$existing" "$GITHUB_SHA"
-
-          built=$(sed -n 's/^const ANTIBOT_VERSION = "\(.*\)";$/\1/p' dist/antibot.js)
-          release_check_version "$INPUT_TAG" "$built"
-
-          echo "existing=$existing" >> "$GITHUB_OUTPUT"
+        run: ./test/release/gate.sh publish
       # Signs SLSA build provenance for the file with a short-lived Sigstore
       # certificate issued to this workflow run, and stores the attestation
       # with GitHub.

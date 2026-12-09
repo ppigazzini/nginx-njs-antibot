@@ -240,12 +240,17 @@ as Dependabot does, which proposes updates to the lock monthly.
 checks CI runs.
 
 `release.yml` refuses to publish unless it runs on `main`, the tag is `v` and
-a version, the tag is new or already points at the commit being released, the
-tag matches the version stamped into the artifact, and the file it downloaded
-has the SHA-256 the `build` job recorded. It creates the tag before creating
-the release, so the commit it names stays reachable. The guards are functions
-in `test/release/guards.sh`, and `test/release/check.sh` runs them over a
-table of cases on every push, because they otherwise run once per release.
+a version core such as `v0.1.0`, the tag names the version, no release has
+the tag, and the tag is new or already points at the commit being released.
+`test/release/gate.sh` applies these checks twice: in the `preflight` job
+against `package.json`, before the build, and in `publish` against the
+version stamped into the artifact, after checking that the file it downloaded
+has the SHA-256 the `build` job recorded. A failed GitHub API call refuses.
+`publish` creates the tag before creating the release, so the commit it names
+stays reachable. The checks are functions in `test/release/guards.sh`.
+`test/release/check.sh` runs them over a table of cases, runs `gate.sh`
+against a stub `gh`, and checks that `release.yml` runs the gate before the
+build and before signing, on every push, because a release runs them once.
 
 The `example` job runs `test/nginx/check.sh`, the [nginx lane](#under-nginx),
 on `ubuntu-24.04` and `ubuntu-26.04`, under the njs each ships. It is the only
@@ -293,9 +298,11 @@ version by hand and rerun `gh actions-lock`.
 
 ## Releases
 
-Set `version` in `package.json` to the version being released. `build.sh`
-stamps it into `ANTIBOT_VERSION`, and the workflow refuses a tag that does not
-match it.
+Set `version` in `package.json` to the version being released, and the
+`version` line of the status sample in [configuration](configuration.md#counters)
+with it; `test/release/check.sh` fails until the two agree. `build.sh` stamps
+the version into `ANTIBOT_VERSION`, and the workflow refuses a tag that does
+not match it.
 
 Run the `release` workflow from the Actions tab with the tag: for version
 `0.1.0` in `package.json` the tag is `v0.1.0`. The version has no prefix and
@@ -310,4 +317,13 @@ Before it publishes, the `publish` job signs a
 is a short-lived one that [Sigstore](https://www.sigstore.dev/) issues to the
 workflow run. The job then runs the provenance check that
 [installation](installation.md#the-module) gives, and publishes only if it
-passes. Releases run one at a time, and a started one is never cancelled.
+passes.
+
+Releases run one at a time, and a new one never cancels a started one. A run
+stopped after `publish` creates the tag and before it creates the release
+leaves the tag without a release. Re-run the failed jobs of that run: the tag
+points at the commit the run tested, so the guards pass it. Once `main` has
+moved, a new dispatch with the tag is refused because the tag points at the
+older commit; delete the tag with
+`gh api -X DELETE repos/ppigazzini/nginx-njs-antibot/git/refs/tags/<tag>`
+and dispatch again.

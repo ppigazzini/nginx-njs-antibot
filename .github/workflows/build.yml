@@ -155,7 +155,7 @@ jobs:
       - name: install nginx and the njs module
         run: sudo apt-get update && sudo apt-get install -y nginx libnginx-mod-http-js
       - name: shellcheck
-        run: shellcheck test/nginx/check.sh test/native/check.sh test/release/check.sh test/release/guards.sh build.sh
+        run: shellcheck test/nginx/check.sh test/native/check.sh test/release/check.sh test/release/guards.sh test/release/gate.sh build.sh
       # The whole lane is a script, so it runs on a developer's machine the
       # way test/native/check.sh does. It writes its config, certificate and
       # module under a temporary prefix and needs no privilege.
