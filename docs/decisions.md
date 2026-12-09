@@ -261,20 +261,16 @@ version stamped into the artifact must already agree. Publishing onto a tag
 that names another commit would attach this build to that one, because
 `gh release create --target` applies only when the tag is new.
 
-**CI builds with clang 18 from the Ubuntu 26.04 archive.** One source gives a
+**CI builds with clang 22, the newest major in the Ubuntu 26.04 archive.** One source gives a
 different `solve()` under each clang major, and an unpinned `clang` follows
 the runner image. With the gather written as explicit lane loads, the three
 compilers measured run within a few percent of each other: medians of 8.96,
 9.00 and 9.13M hashes/sec for clang 18, 8.87 to 9.04 for clang 20 and 9.01 to
 9.06 for clang 23, interleaved on one core under node 26.4.0. Rates on that
 machine move by a few percent between sessions, so builds are compared within
-one run. clang 18 is the
-compiler every release has shipped, its archive package is signed by Ubuntu
-and installed on the runner without another source, and it rebuilds the
-v0.0.2 wasm byte for byte. Its 1:18.1.8-20ubuntu8 and Ubuntu 24.04's
-1:18.1.3-1ubuntu1, which the rates were measured with, build the same wasm
-from this source and from v0.0.2's. apt.llvm.org packages carry a snapshot
-date and change within a major.
+one run. The archive package is signed by Ubuntu and installs on the runner
+without another source; apt.llvm.org packages carry a snapshot date and
+change within a major. Releases up to v0.0.2 shipped clang 18 builds.
 
 **Provenance is signed in the `publish` job, not in `build`.** `build` runs
 for every push and pull request. Signing there needs `ci.yml` to grant

@@ -7,14 +7,14 @@
 ./build.sh --no-test  # compile and assemble only
 ./build.sh --strict   # treat compiler warnings as errors
 npm test              # the three suites, after a build
-CLANG=clang-18 CLANG_MAJOR=18 ./build.sh  # the compiler CI and releases use
+CLANG=clang-22 CLANG_MAJOR=22 ./build.sh  # the compiler CI and releases use
 ```
 
 `CLANG` names the compiler, `clang` by default. With `CLANG_MAJOR` set the
 build fails unless the compiler reports that major. The solver's rate follows
 the compiler: one source gives a different `solve()` under each clang major.
-CI and releases build with `clang-18` 1:18.1.8-20ubuntu8 from the Ubuntu 26.04
-archive, which rebuilds the v0.0.2 release wasm byte for byte from its source.
+CI and releases build with `clang-22` 1:22.1.2-1ubuntu1, the newest major in
+the Ubuntu 26.04 archive.
 
 No binary is committed. `build.sh` assembles `dist/antibot.js` from five
 files, and modifies none of them:
@@ -209,7 +209,7 @@ second worktree and compare the two there:
 ```sh
 here=$(pwd)
 git worktree add ../rederive && cd ../rederive
-git apply test/bench/rederive.patch && CLANG=clang-18 ./build.sh --no-test
+git apply test/bench/rederive.patch && CLANG=clang-22 ./build.sh --no-test
 taskset -c 2 node test/bench/rate.mjs in-place="$here/dist/pow_solver.wasm" \
     rederive=dist/pow_solver.wasm
 ```
@@ -305,9 +305,10 @@ under the documented policy in a real browser, and each again with
 The `mutants` job runs `test/mutants.mjs` against the artifact the `build` job
 uploaded. It is separate because it runs a suite per mutation.
 
-The `build` job runs with `clang-18` and `CLANG_MAJOR=18`, and fails unless
-the `clang-18` package is the version in `CLANG_PACKAGE`, 1:18.1.8-20ubuntu8,
-which builds the wasm the rates in `docs/` were measured on, byte for byte. It compiles
+The `build` job runs with `clang-22` and `CLANG_MAJOR=22`, and fails unless
+the `clang-22` package is the version in `CLANG_PACKAGE`, 1:22.1.2-1ubuntu1,
+so an archive update stops the build rather than shipping another
+`solve()`. It compiles
 the solver, assembles the module, repeats the build with warnings as errors,
 runs the three suites and `npm test`, records the SHA-256 of what it built as
 an output of `build.yml`, and uploads the artifact the other jobs take. The

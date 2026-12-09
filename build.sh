@@ -23,8 +23,8 @@
 #   CLANG_MAJOR  if set, the build fails unless CLANG reports this major
 #
 # The solver's rate follows the compiler: one source gives a different
-# solve() under each clang major. CI and releases build with clang-18 from
-# the Ubuntu 24.04 archive and set CLANG_MAJOR, so a runner image change
+# solve() under each clang major. CI and releases build with clang-22 from
+# the Ubuntu 26.04 archive and set CLANG_MAJOR, so a runner image change
 # cannot change the shipped binary.
 #
 # Warnings are not errors by default. A compiler newer or older than the one

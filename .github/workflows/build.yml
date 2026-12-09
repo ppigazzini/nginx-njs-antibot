@@ -24,18 +24,17 @@ jobs:
   # binary is committed, so this is the only place dist/ comes from.
   build:
     # The image is named, not latest, because the compiler comes from its
-    # archive: clang-18 is the one every release has been built with.
+    # archive: clang-22 is the newest major Ubuntu 26.04 carries.
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     outputs:
       antibot-sha256: ${{ steps.record.outputs.antibot-sha256 }}
     env:
-      CLANG: clang-18
-      CLANG_MAJOR: '18'
-      # The package CI builds with. It builds the wasm the rates in docs/ were
-      # measured on, byte for byte. An archive update fails the build rather
+      CLANG: clang-22
+      CLANG_MAJOR: '22'
+      # The package CI builds with. An archive update fails the build rather
       # than shipping another solve().
-      CLANG_PACKAGE: 1:18.1.8-20ubuntu8
+      CLANG_PACKAGE: 1:22.1.2-1ubuntu1
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -43,16 +42,16 @@ jobs:
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: '26'
-      - name: install clang-18 and lld-18
-        run: sudo apt-get update && sudo apt-get install -y clang-18 lld-18
+      - name: install clang-22 and lld-22
+        run: sudo apt-get update && sudo apt-get install -y clang-22 lld-22
       - name: toolchain
         run: |
           "$CLANG" --version | head -1
-          dpkg-query -W clang-18 lld-18
+          dpkg-query -W clang-22 lld-22
           node --version
-          got=$(dpkg-query -W -f '${Version}' clang-18)
+          got=$(dpkg-query -W -f '${Version}' clang-22)
           if [ "$got" != "$CLANG_PACKAGE" ]; then
-            echo "clang-18 is $got and the build pins $CLANG_PACKAGE: rebuild," \
+            echo "clang-22 is $got and the build pins $CLANG_PACKAGE: rebuild," \
                  "re-measure the rates in docs/ and raise CLANG_PACKAGE"
             exit 1
           fi

@@ -18,7 +18,7 @@ runs one tab and waits.
 ## Solver rates
 
 Measured on one Intel i7-3770K core, a 2012 part without those instructions.
-The wasm is the clang 18.1.3 build CI makes. Under node 26.4.0 the harness is
+The wasm is a clang 18.1.3 build. Under node 26.4.0 the harness is
 `test/bench/rate.mjs`, pinned to the core, three runs, on 2026-11-18, and for
 OpenSSL 3.0.13's `openssl speed` over 64-byte inputs on 2026-11-22; in
 headless Chromium 156.0.8078.4 it is `test/browser/rate.mjs`, pinned to the
