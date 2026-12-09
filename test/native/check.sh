@@ -62,8 +62,13 @@ printf '  corpus %s input(s) on exit, after merge\n' "$(find "$corpus" -type f |
 if command -v valgrind >/dev/null; then
     echo "== valgrind =="
     clang "${FLAGS[@]}" -o "$tmp/plain" "$SRC" -lcrypto
-    valgrind --error-exitcode=1 --leak-check=full --errors-for-leak-kinds=all \
-        -q "$tmp/plain" 200 2
+    # A block still reachable at exit is not counted: the solver and the
+    # harness allocate nothing, and libcrypto 3.5.5 keeps the lock its
+    # one-time initialisation creates, which counting all kinds failed on
+    # without printing it. Every kind counted is printed.
+    valgrind --error-exitcode=1 --leak-check=full \
+        --errors-for-leak-kinds=definite,indirect,possible \
+        --show-leak-kinds=definite,indirect,possible -q "$tmp/plain" 200 2
 else
     echo "== valgrind: not installed, skipped =="
 fi

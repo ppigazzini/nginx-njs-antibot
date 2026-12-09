@@ -24,7 +24,7 @@ concurrency:
 jobs:
   # Refuses, before the build, a dispatch that publish would refuse after it.
   preflight:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7.0.1
@@ -44,7 +44,7 @@ jobs:
 
   publish:
     needs: verify
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: write     # push the tag and create the release

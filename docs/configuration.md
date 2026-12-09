@@ -18,8 +18,8 @@ must match on every host serving the site;
 
 A variable reaches the module from the environment the nginx master process
 started in. A reload keeps the values the master started with, so a new value
-takes a stop and a start; `test/nginx/check.sh` asserts it under njs 0.8.2 and
-0.9.4. The `env NAME=value;` form differs between versions: nginx 1.24.0 with
+takes a stop and a start; `test/nginx/check.sh` asserts it under each nginx
+and njs CI runs. The `env NAME=value;` form differs between versions: nginx 1.24.0 with
 njs 0.8.2 ignored it on a reload and on a start, and nginx 1.28.3 with njs
 0.9.4 applied it on a reload. Set values in the environment.
 

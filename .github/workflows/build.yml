@@ -20,16 +20,17 @@ jobs:
   build:
     # The image is named, not latest, because the compiler comes from its
     # archive: clang-18 is the one every release has been built with.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     outputs:
       antibot-sha256: ${{ steps.record.outputs.antibot-sha256 }}
     env:
       CLANG: clang-18
       CLANG_MAJOR: '18'
-      # The package the rates in docs/ were measured on. An archive update
-      # fails the build rather than shipping another solve().
-      CLANG_PACKAGE: 1:18.1.3-1ubuntu1
+      # The package CI builds with. It builds the wasm the rates in docs/ were
+      # measured on, byte for byte. An archive update fails the build rather
+      # than shipping another solve().
+      CLANG_PACKAGE: 1:18.1.8-20ubuntu8
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -109,7 +110,7 @@ jobs:
 
   mutants:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7.0.1
@@ -131,16 +132,15 @@ jobs:
   # Loads the built module in njs under a real nginx. This is the only lane
   # where the module runs in njs rather than node, so it is what catches a
   # construct njs does not support.
-  # Both images, so the module runs under the njs each ships: 0.8.2 on
-  # ubuntu-24.04 and 0.9.4 on ubuntu-26.04.
+  # The njs ubuntu-26.04 ships, 0.9.4, and nginx.org's, 1.0.2, under each
+  # engine.
   example:
     needs: build
     strategy:
       fail-fast: false
       matrix:
         include:
-          # The nginx and njs each image ships, under the njs engine.
-          - os: ubuntu-24.04
+          # The nginx and njs the image ships, under the njs engine.
           - os: ubuntu-26.04
           # nginx.org's packages, under each engine.
           - {os: ubuntu-26.04, channel: mainline, engine: njs}
@@ -214,16 +214,16 @@ jobs:
   # checks every answer against OpenSSL's SHA-256, under AddressSanitizer,
   # UndefinedBehaviorSanitizer, libFuzzer and valgrind.
   sanitize:
-    # Named rather than latest: on ubuntu-26.04 valgrind 3.26.0 exits 1 with
-    # no error printed, where 3.22.0 on this image reports and passes.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: install clang, libssl-dev and valgrind
-        run: sudo apt-get update && sudo apt-get install -y clang libssl-dev valgrind
+      - name: install clang, its sanitizer runtime, libssl-dev and valgrind
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang libclang-rt-dev libssl-dev valgrind
       # Coverage accumulates only if the corpus outlives the run.
       - uses: actions/cache@v6.1.0
         with:
@@ -237,7 +237,7 @@ jobs:
   # a dead link, a dead anchor or a page off the nav fails on every push
   # rather than on main. The cache stays off: release.yml runs this job too.
   docs:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
@@ -256,7 +256,7 @@ jobs:
   # .github/workflows/actions.lock records the commit of every action they
   # use, including the actions those call.
   workflows:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     env:
       ACTIONS_LOCK_VERSION: v0.4.1

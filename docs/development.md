@@ -13,7 +13,7 @@ CLANG=clang-18 CLANG_MAJOR=18 ./build.sh  # the compiler CI and releases use
 `CLANG` names the compiler, `clang` by default. With `CLANG_MAJOR` set the
 build fails unless the compiler reports that major. The solver's rate follows
 the compiler: one source gives a different `solve()` under each clang major.
-CI and releases build with `clang-18` 1:18.1.3-1ubuntu1 from the Ubuntu 24.04
+CI and releases build with `clang-18` 1:18.1.8-20ubuntu8 from the Ubuntu 26.04
 archive, which rebuilds the v0.0.2 release wasm byte for byte from its source.
 
 No binary is committed. `build.sh` assembles `dist/antibot.js` from five
@@ -271,7 +271,7 @@ as Dependabot does, which proposes updates to the lock monthly.
 | `docs.yml` | push to `main`, manual | builds the site and publishes it to GitHub Pages |
 
 `ci` and `release` share one reusable workflow, so a release runs exactly the
-checks CI runs.
+checks CI runs. Every job runs on `ubuntu-26.04`.
 
 `release.yml` refuses to publish unless it runs on `main`, the tag is `v` and
 a version core such as `v0.1.0`, the tag names the version, no release has
@@ -287,13 +287,13 @@ against a stub `gh`, and checks that `release.yml` runs the gate before the
 build and before signing, on every push, because a release runs them once.
 
 The `example` job runs `test/nginx/check.sh`, the [nginx lane](#under-nginx),
-in six configurations: on `ubuntu-24.04` and `ubuntu-26.04` under the nginx
-and njs each ships, njs 0.8.2 and 0.9.4, under the njs engine; and on `ubuntu-26.04` under nginx.org's mainline and
-stable packages, unpacked by `test/nginx/nginx-org.sh`, each under
+in five configurations: under the nginx and njs `ubuntu-26.04` ships, njs
+0.9.4, under the njs engine; and under nginx.org's mainline and stable
+packages, unpacked by `test/nginx/nginx-org.sh`, each under
 `js_engine njs` and `js_engine qjs`. `NGINX_MAINLINE`, `NGINX_STABLE` and
 `NJS` in `build.yml` pin those versions, and the job writes a warning when a
 channel has a newer one; raise them by hand. The lane is the only place the
-module runs in njs, not node. On the two Ubuntu images the job then runs
+module runs in njs, not node. Under the image's nginx the job then runs
 `test/browser/page.mjs` in the runner's Chrome, once on the wasm solver and
 once with the JIT off, so the page solves, sends its report and is accepted
 under the documented policy in a real browser, and each again with
@@ -302,9 +302,9 @@ under the documented policy in a real browser, and each again with
 The `mutants` job runs `test/mutants.mjs` against the artifact the `build` job
 uploaded. It is separate because it runs a suite per mutation.
 
-The `build` job runs on `ubuntu-24.04` with `clang-18` and `CLANG_MAJOR=18`,
-and fails unless the `clang-18` package is the version in `CLANG_PACKAGE`,
-1:18.1.3-1ubuntu1, the one the rates in `docs/` were measured on. It compiles
+The `build` job runs with `clang-18` and `CLANG_MAJOR=18`, and fails unless
+the `clang-18` package is the version in `CLANG_PACKAGE`, 1:18.1.8-20ubuntu8,
+which builds the wasm the rates in `docs/` were measured on, byte for byte. It compiles
 the solver, assembles the module, repeats the build with warnings as errors,
 runs the three suites and `npm test`, records the SHA-256 of what it built as
 an output of `build.yml`, and uploads the artifact the other jobs take. The
