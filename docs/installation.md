@@ -43,12 +43,15 @@
 - A `Content-Security-Policy` reaching the challenge location must allow
   `'unsafe-inline'`, `'unsafe-eval'` and `'wasm-unsafe-eval'` in `script-src`,
   `'unsafe-inline'` in `style-src`, `blob:` in `worker-src`, and `'self'` in
-  `connect-src`. The page carries its script and style inline, builds the JS
-  solver with `new Function`, compiles the wasm one, runs both in a blob
-  worker, and sends its solve report to the site's own origin. Under a
-  stricter policy every solver fails and the visitor reads "Verification
-  failed", except that without `connect-src 'self'` the page solves and its
-  report is dropped. The example carries the header for that location; a
+  `connect-src`. The page carries its script and style inline, compiles the
+  SIMD solver, builds the JS solver with `new Function`, runs both in a blob
+  worker, and sends its solve report to the site's own origin.
+  `'wasm-unsafe-eval'` allows only the SIMD solver and `'unsafe-eval'` allows
+  both ([CSP 3](https://www.w3.org/TR/CSP3/#grammardef-wasm-unsafe-eval)):
+  without `'unsafe-eval'` a browser without WebAssembly cannot solve, and
+  without either no browser can, and the visitor reads "Verification
+  failed". Without the inline allowances or `blob:` the page runs no solver.
+  Without `connect-src 'self'` the page solves and its report is dropped. The example carries the header for that location; a
   site-wide policy must be overridden there, not relaxed everywhere.
 - Browsers must reach the site over HTTPS. The cookie carries the
   [`__Host-` prefix](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie#cookie_prefixes)

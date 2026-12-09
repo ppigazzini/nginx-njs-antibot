@@ -36,8 +36,7 @@ runs of `test/bench/rate.mjs` on the
 ## The wasm solver
 
 `src/pow_solver.c` is compiled with `-msimd128`.
-[Security model](security.md) carries the measured rates, and
-`test/solver.test.mjs` prints them for the machine it runs on.
+[Security model](security.md) carries the measured rates.
 
 **Four-way SIMD.** Four independent nonces are hashed in the lanes of `i32x4`
 vectors, so one set of 64 rounds retires four candidates. This is the
@@ -64,8 +63,8 @@ The width specialisation is applied by generating one compressor per width,
 with the constant schedule words as literals. The generated functions are
 cached.
 
-The generated source is about 19.8KB, built inside the worker; the shipped
-generator is about 2KB.
+Each generated compressor is 19,304 to 19,889 bytes of source, built inside
+the worker; `src/solver.js`, which generates them, is 3,022 bytes.
 
 JavaScript has no portable SIMD, so the remaining gap to the wasm solver
 cannot be closed from JavaScript.

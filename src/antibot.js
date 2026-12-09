@@ -430,9 +430,10 @@ const POW_EXPECTED_WORK = Math.pow(2, POW_BITS_EFFECTIVE);
 
 const POW_MAX_ITERATIONS = POW_EXPECTED_WORK * POW_EFFORT_FACTOR;
 
-// njs creates a VM per request, so a counter held in a module variable is
-// reset before anything reads it. Counting uses a shared dictionary, which
-// outlives the request and is shared across workers:
+// A counter held in a module variable is gone before the next request under
+// the njs engine, and under QuickJS counts one context of one worker.
+// Counting uses a shared dictionary, which outlives the request and is shared
+// across workers:
 //
 //     js_shared_dict_zone zone=antibot:32k type=number;
 //

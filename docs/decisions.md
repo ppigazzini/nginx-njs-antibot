@@ -46,9 +46,10 @@ makes `COOKIE_TTL` twice `WINDOW_SIZE`. Shortening the lifetime further is
 tidiness, not security: it changes nothing an attacker can do.
 
 **At most `MAX_COOKIE_CANDIDATES` cookies under the name are verified, and the
-rest are not read.** Capping the number tried cannot lock a visitor out: the
-`__Host-` prefix forces `Path=/`, so a browser holds one cookie under the
-name, and only something else sends more. Raising the cap to accommodate a
+rest are not read.** Under a `__Host-` name, the default, capping the number
+tried cannot lock a visitor out: the prefix forces `Path=/`, so a browser
+holds one cookie under the name, and only something else sends more. A name
+without the prefix is warned about at load. Raising the cap to accommodate a
 browser with many stale cookies would be accommodating a case that cannot
 happen.
 
@@ -133,7 +134,8 @@ HMAC key being the only secret, and the page ships the algorithm, the
 challenge and the solver in any case.
 
 **No prefilter runs before verification.** A prefilter needs state per
-client, and the module's only state is its counters. Verification is a small
+client, and the module keeps none: the zone holds its counters and the
+digest of the configuration warnings last written. Verification is a small
 part of what a request costs under njs, where a core serves about 2,700
 challenged requests a second ([cost per request](security.md#cost-per-request)),
 and limiting a client's rate belongs to `limit_req`.

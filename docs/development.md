@@ -126,8 +126,8 @@ own difficulty, a variant at 14 bits where it solves cookies itself and
 mutates them, and a copy loaded with no secret. It fails if the accept pass
 verifies no acceptance, so the assertion cannot go quiet.
 
-A cookie is accepted for its own slot and the one before it, so the check
-collects every candidate under the name and a 204 is justified when one of
+The check accepts a cookie issued in the current slot or the one before it,
+so it collects every candidate under the name and a 204 is justified when one of
 them meets the difficulty against the challenge for the slot it carries. The
 challenge for the earlier slot comes from the module with the clock moved
 back. The derivation in the suite covers IPv4 addresses only, whose identity
@@ -183,7 +183,8 @@ the workers' CPU time from `/proc`, so the cost check needs Linux.
 
 ## Measurements
 
-Every rate and cost in `docs/` comes from one of these. Each prints the CPU
+Every rate and cost in `docs/` comes from one of these, except the figures
+listed after them. Each prints the CPU
 model and the CPUs it runs on first. A per-core figure is pinned with
 `taskset` to one core, or to one core and its hyperthread for a browser; the
 worker scaling runs on every core:
@@ -201,6 +202,18 @@ node test/browser/page.mjs <chromium> --bits 18 --js-flags=--jitless
 `njs-cost.mjs` starts nginx from `PATH` under a temporary prefix, with the
 modules directory found as the [nginx lane](#under-nginx) finds it, and times
 each handler through its own location against one njs does not run.
+
+`test/solver.test.mjs` prints the SIMD solver's lead over the JS solver that
+[decisions](decisions.md#tests) gives for CI runs and for a build at `-O0`.
+Figures in `docs/` from no harness in the tree:
+
+- [decisions](decisions.md): 2.02 requests per navigation for a client that
+  resends its cookie, the 18 ms worker start in Chromium 156, the 0.19% and
+  1.08% of 400,000 modelled solves read as slow, and the 1.19x a CPU hog
+  read.
+- [design](design.md#the-js-fallback): the size of each generated compressor.
+- [security](security.md#cost-per-request): 80,000 challenges an hour, the
+  load the bandwidth table assumes.
 
 `test/bench/rederive.patch` is the solver without its in-place decimal
 increment, the variant `docs/design.md` measures against. Build it in a

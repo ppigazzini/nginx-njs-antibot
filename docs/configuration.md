@@ -190,8 +190,9 @@ js_shared_dict_zone zone=antibot:32k type=number;
 
 Without that zone the gate behaves exactly as it does with it, `status`
 answers `zone missing` rather than reporting zeros, and a configuration
-warning is written on every request rather than once, because there is
-nowhere else to record that one was written.
+warning is written on every request under the njs engine and once per
+context under QuickJS, rather than once, because there is nowhere else to
+record that one was written.
 
 Counting never fails a request: a full zone is not a reason to refuse a
 visitor.
