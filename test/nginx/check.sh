@@ -420,8 +420,29 @@ for setting in ANTIBOT_COOKIE_NAME=__Host-nl ANTIBOT_REPORT_PATH=/nl; do
         || fail "$setting followed by a newline was not reported"
 done
 ok "a cookie name and a report path ending in a newline fell back and were reported"
+
+echo "== the cost of a request =="
+
+# Worker CPU per request on each path, less a location that proxies without
+# njs. The regular expression split of the page template at the module's top
+# level cost 8.7 to 25 ms a request under the njs engine and nothing in node,
+# where the suites run; the ceiling is a tenth of that and about ten times
+# what each lane measures. A fresh nginx, so the counters above are unmoved.
+readonly COST_CEILING_US=2000
 stop_nginx
-start_nginx
+start_nginx ANTIBOT_POW_BITS=8
+curl -ks -A "$ua" "$URL/" > "$TMP/cost-page.html"
+cost_cookie=$(node test/solve-page.mjs < "$TMP/cost-page.html" | sed -n 1p)
+node test/nginx/request-cost.mjs "$URL" "$TMP/nginx.pid" "$cost_cookie" "$ua" > "$TMP/cost" \
+    || fail "the cost of a request could not be measured"
+sed 's/^/  /' "$TMP/cost"
+baseline=$(sed -n 's/^baseline //p' "$TMP/cost")
+for path in cookie nocookie; do
+    cost=$(( $(sed -n "s/^$path //p" "$TMP/cost") - baseline ))
+    [ "$cost" -le "$COST_CEILING_US" ] \
+        || fail "a request on the $path path costs $cost us of worker CPU over the baseline, above $COST_CEILING_US"
+done
+ok "a request costs at most $COST_CEILING_US us of worker CPU over the baseline"
 
 echo
 echo "all nginx checks passed"

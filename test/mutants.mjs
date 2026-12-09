@@ -12,10 +12,12 @@
  * The list is fixed. A generated set has a different survivor list on every
  * run, which fails at random and teaches nothing.
  *
- * Three defects are left out because the suite that catches them is the
+ * Four defects are left out because the suite that catches them is the
  * nginx lane in CI, which needs a server: dropping the nosniff header,
- * dropping the no-store header, and checking a value with an anchored
- * pattern, whose $ only njs lets match before a final newline.
+ * dropping the no-store header, checking a value with an anchored pattern,
+ * whose $ only njs lets match before a final newline, and splitting the page
+ * template with a regular expression at the top level, which costs a request
+ * 8 ms under the njs engine and nothing in node.
  */
 
 import fs from 'fs';

@@ -97,10 +97,11 @@ the built module and runs that suite against it. A mutation the suite lets
 through is a failure. Run it with `node test/mutants.mjs [module]`.
 
 The list is fixed because a generated set has a different survivor list on
-every run. Three defects are left out because the nginx lane is what catches
-them: dropping the `nosniff` header, dropping `no-store`, and checking a
-value with an anchored pattern, which only njs lets match before a final
-newline.
+every run. Four defects are left out because the nginx lane is what catches
+them: dropping the `nosniff` header, dropping `no-store`, checking a value
+with an anchored pattern, which only njs lets match before a final newline,
+and splitting the page template with a regular expression at the top level,
+which costs a request 8 ms under the njs engine and nothing in node.
 
 `test/module-fuzz.mjs` throws random and deliberately awkward cookies,
 addresses, headers and report arguments at `check()`, `serve_challenge()` and
@@ -157,10 +158,13 @@ asserts the gate, the status and headers, the documented policy, a setting
 arriving from the environment, the error log and the URI it names, the
 accept path, the solve report, cookie handling as nginx merges it, the
 routes, the counters, that a reload keeps both the secret and the counters,
-that a reload onto a bad source constant writes its warning once, and that a
-setting or report argument ending in a newline is refused. njs's `$` matches
-before a final newline and node's does not, so that last case runs only
-here.
+that a reload onto a bad source constant writes its warning once, that a
+setting or report argument ending in a newline is refused, and that a
+request costs at most 2,000 us of worker CPU over a location that proxies
+without njs. njs's `$` matches before a final newline and node's does not,
+and node evaluates the module once where the njs engine runs it for every
+request, so the last two run only here. `test/nginx/request-cost.mjs` reads
+the workers' CPU time from `/proc`, so the cost check needs Linux.
 
 ## Measurements
 

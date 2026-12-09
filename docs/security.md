@@ -99,6 +99,18 @@ A challenged request runs `check()` and then `serve_challenge()`, about
 valid cookie costs about 140 us before nginx passes it on, about 7,000 a
 second.
 
+The nginx lane measures the worker CPU of a request, less that of a location
+that proxies without njs, over 1,000 requests a path, and fails above
+2,000 us ([development](development.md#under-nginx)). On the machine above,
+unpinned, one run of each lane on 2026-12-09: under the njs engine, with
+nginx 1.24.0 and njs 0.8.2 and with nginx 1.30.9 and 1.31.11 and njs 1.0.2,
+a request with a valid cookie cost 170 to 200 us and a challenged one 140 to
+180 us; under QuickJS, njs 1.0.2, a request with a valid cookie cost 50 to
+70 us and a challenged one less than the baseline. With the page template
+split by a regular expression at the module's top level, the same requests
+cost 8,120 and 15,860 us under the njs engine, and node measured no
+difference.
+
 The module's own work is a small part of that. Measured with
 `test/bench/cost.mjs` under node 26.4.0 on the core above, where the module
 is evaluated once, as the median of seven runs of 5,000 requests, two runs on
