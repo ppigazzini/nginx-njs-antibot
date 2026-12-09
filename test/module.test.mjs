@@ -77,6 +77,18 @@ const makeR = (cookie, ip = "203.0.113.7") => ({
     return(code, body) { this.code = code; this.body = body; }
 });
 
+/* report() reads $arg_solver and $arg_ms. nginx takes each from the query
+   string as sent: the first argument of the name, not decoded. r.args stays
+   empty, so a report() that reads it finds nothing. */
+const withQuery = (r, query) => {
+    for (const pair of query.split('&')) {
+        const eq = pair.indexOf('=');
+        const key = 'arg_' + (eq === -1 ? pair : pair.substring(0, eq));
+        if (!(key in r.variables)) r.variables[key] = eq === -1 ? '' : pair.substring(eq + 1);
+    }
+    return r;
+};
+
 const r0 = makeR(null);
 mod.serve_challenge(r0);
 check(r0.code === 200, "serve_challenge did not return 200");
@@ -535,8 +547,7 @@ await section("the page solves in a browser-shaped environment", async () => {
            longer than this run took. */
         check(/^[1-9][0-9]*$/.test(ms) && Number(ms) <= Date.now() - t + 1,
               'page (' + label + ') reported ms=' + ms + ' for a solve of ' + secs + 's');
-        const rep = makeR(value, '203.0.113.7');
-        rep.args = Object.fromEntries(sent.searchParams);
+        const rep = withQuery(makeR(value, '203.0.113.7'), sent.search.substring(1));
         mod.report(rep);
         check(rep.code === 204, 'page (' + label + ') report was answered ' + rep.code);
         console.log('  page ' + label.padEnd(15) + ' ' + secs + 's, ' + out.workers +
@@ -666,7 +677,9 @@ await section("settings are read from the environment", async () => {
             const got = await withEnv({ ANTIBOT_POW_BITS: value });
             check(got.bits === 22, 'ANTIBOT_POW_BITS=' + JSON.stringify(value) +
                   ' served bits=' + got.bits + ', expected the default 22');
-            check(got.logged.indexOf('ANTIBOT_POW_BITS=' + value + ' is not') !== -1,
+            /* The warning encodes a tab as it encodes one in a URI. */
+            const written = value === '\t' ? '\\x09' : value;
+            check(got.logged.indexOf('ANTIBOT_POW_BITS=' + written + ' is not') !== -1,
                   'ANTIBOT_POW_BITS=' + JSON.stringify(value) + ' was not reported: ' +
                   got.logged);
             parsed++;
@@ -1330,11 +1343,14 @@ await section("the log line survives a URI with a newline", async () => {
               'the URI was not encoded in the log line: ' + JSON.stringify(line));
         check(line.indexOf('__antibot_challenge') === -1,
               'the log line names the internal location: ' + JSON.stringify(line));
+        /* U+1F600 is logged as its surrogate pair, which is what the njs
+           engine, holding it as one character, writes too; a lone half is
+           logged as itself. */
         const wide = makeR(null, '203.0.113.9');
-        wide.variables.request_uri = '/' + String.fromCodePoint(0x1f600);
+        wide.variables.request_uri = '/' + String.fromCodePoint(0x1f600) + '\ud83dx';
         mod.serve_challenge(wide);
-        check(wide.logged[0].indexOf('\\ud83d') !== -1,
-              'a non-ASCII URI was not encoded: ' + JSON.stringify(wide.logged[0]));
+        check(wide.logged[0].endsWith(' uri=/\\ud83d\\ude00\\ud83dx'),
+              'a URI above U+FFFF was not encoded as its pair: ' + JSON.stringify(wide.logged[0]));
         /* A backslash is encoded too, so a URI that spells \x0a cannot pass
            for a newline the log encoded. */
         const spelled = makeR(null, '203.0.113.9');
@@ -1440,33 +1456,30 @@ await section("the counters report what the module did", async () => {
 
         /* A report counts its solver, and counts a solve as slow when the
            visitor waited more than ten seconds for it. */
-        const send = (args) => {
-            const r = makeR(null, '203.0.113.73');
-            r.args = args;
+        const send = (query) => {
+            const r = withQuery(makeR(null, '203.0.113.73'), query);
             const seen = [];
             r.log = (m) => seen.push(m);
             counted.report(r);
             return { code: r.code, seen };
         };
-        const fast = send({ solver: 'wasm', ms: '240' });
+        const fast = send('solver=wasm&ms=240');
         check(fast.code === 204, 'a valid report was answered ' + fast.code);
         check(fast.seen.some((m) => m.indexOf('solver=wasm ms=240') !== -1),
               'a report was not logged: ' + JSON.stringify(fast.seen));
-        send({ solver: 'js', ms: '72000' });
-        send({ solver: 'wasm', ms: '10001' });
-        send({ solver: 'wasm', ms: '10000' });
-        /* "1\n" and "1\n\n" pass /^[0-9]+$/ under njs, where $ also matches
-           before a final newline; node refuses them either way, so the
-           nginx lane is what shows report() refusing the first. */
-        const malformed = [{}, { solver: 'wasm' }, { ms: '1' },
-                           { solver: 'gpu', ms: '1' }, { solver: 'js', ms: '1.5' },
-                           { solver: 'js', ms: '' }, { solver: 'js', ms: '1e9' },
-                           { solver: 'js', ms: '01' }, { solver: 'js', ms: '1\n' },
-                           { solver: ['js', 'js'], ms: '1' },
-                           { solver: 'js', ms: '12345678901' }];
+        send('solver=js&ms=72000');
+        send('solver=wasm&ms=10001');
+        send('ms=10000&solver=wasm');
+        /* An argument arrives as sent, so an encoded one is refused as
+           written: w%61sm is not wasm and 1%0A is not a number. Of two
+           arguments of one name, the first is read. */
+        const malformed = ['', 'solver=wasm', 'ms=1', 'solver=gpu&ms=1', 'solver=js&ms=1.5',
+                           'solver=js&ms=', 'solver=js&ms=1e9', 'solver=js&ms=01',
+                           'solver=js&ms=1%0A', 'solver=w%61sm&ms=1',
+                           'solver=gpu&solver=js&ms=1', 'solver=js&ms=12345678901'];
         let refused = 0;
-        for (const args of malformed) {
-            if (send(args).code === 400) refused++;
+        for (const query of malformed) {
+            if (send(query).code === 400) refused++;
         }
         check(refused === malformed.length,
               refused + ' of ' + malformed.length + ' malformed reports were refused');
@@ -1615,7 +1628,8 @@ await section("a configuration warning is written once per set, not per request"
             const next = (store.has(key) ? store.get(key) : init) + delta;
             store.set(key, next);
             return next;
-        }
+        },
+        delete(key) { store.delete(key); }
     };
     const saved = globalThis.ngx;
     const savedBits = process.env.ANTIBOT_POW_BITS;
@@ -1624,14 +1638,14 @@ await section("a configuration warning is written once per set, not per request"
     try {
         process.env.ANTIBOT_POW_BITS = '999';
 
-        const lines = async () => {
-            const mod2 = await variantWith([]);
+        const served = (m) => {
             const logged = [];
             const r = makeR(null, '203.0.113.80');
-            r.error = (m) => logged.push(m);
-            mod2.check(r);
+            r.error = (msg) => logged.push(msg);
+            m.check(r);
             return logged;
         };
+        const lines = async () => served(await variantWith([]));
 
         globalThis.ngx = { shared: { antibot: zone } };
         let total = 0, first = null;
@@ -1661,6 +1675,24 @@ await section("a configuration warning is written once per set, not per request"
         check(bare === 3, 'without the zone, three requests wrote ' + bare +
               ' warnings, expected one each');
 
+        /* QuickJS runs the module once per context and serves many requests
+           from it, so a context writes its warnings once even without the
+           zone. */
+        const lone = await variantWith([]);
+        let once = 0;
+        for (let i = 0; i < 3; i++) once += served(lone).length;
+        check(once === 1, 'without the zone, three requests in one context wrote ' +
+              once + ' warnings, expected 1');
+
+        /* A rejected value is encoded like a URI, so a newline inside it
+           cannot start a line that reads as the module's. */
+        process.env.ANTIBOT_POW_BITS = '22\nantibot: forged';
+        const forged = await lines();
+        process.env.ANTIBOT_POW_BITS = '999';
+        check(forged.length === 1 && forged[0].indexOf('\n') === -1 &&
+              forged[0].indexOf('ANTIBOT_POW_BITS=22\\x0aantibot: forged is not') !== -1,
+              'a setting with a newline inside it was written as ' + JSON.stringify(forged));
+
         /* A configuration with nothing wrong writes nothing. */
         process.env.ANTIBOT_POW_BITS = '22';
         globalThis.ngx = { shared: { antibot: zone } };
@@ -1669,9 +1701,31 @@ await section("a configuration warning is written once per set, not per request"
         for (let i = 0; i < 3; i++) quiet += (await lines()).length;
         check(quiet === 0, 'a valid configuration wrote ' + quiet + ' warnings');
 
+        /* A load with nothing to report removes the digest, so the same bad
+           value brought back by a later load is written again. */
+        store.clear();
+        let back = 0;
+        for (const bits of ['999', '22', '999']) {
+            process.env.ANTIBOT_POW_BITS = bits;
+            for (let i = 0; i < 2; i++) back += (await lines()).length;
+        }
+        check(back === 2, 'a bad value, a clean load, then the bad value again wrote ' +
+              back + ' warnings, expected 2');
+
+        /* A context that has written its warnings neither writes them again
+           nor removes the digest, so the next context finds them written. */
+        store.clear();
+        const context = await variantWith([]);
+        let reused = 0;
+        for (let i = 0; i < 3; i++) reused += served(context).length;
+        reused += (await lines()).length;
+        check(reused === 1, 'three requests in one context and one in another wrote ' +
+              reused + ' warnings, expected 1');
+
         console.log('  config warnings: 1 in four requests with the zone, 2 in three ' +
                     'after a reload that added a bad value, 3 in three without it, ' +
-                    '0 when nothing is wrong');
+                    '1 in one context without it, 0 when nothing is wrong, 2 for bad, ' +
+                    'clean and bad again, 1 across two contexts');
     } finally {
         if (saved === undefined) delete globalThis.ngx; else globalThis.ngx = saved;
         if (savedBits === undefined) delete process.env.ANTIBOT_POW_BITS;

@@ -141,7 +141,7 @@ const request = (cookie, address, ua, lang, args) => {
     if (cookie !== undefined) headersIn.Cookie = cookie;
     return {
         remoteAddress: address, uri: '/__antibot_challenge', headersIn, headersOut: {},
-        variables: { request_uri: '/' }, args: args || {},
+        variables: { request_uri: '/', ...args }, args: {},
         error() {}, warn() {}, log() {},
         return(code, body) { this.code = code; this.body = body; }
     };
@@ -237,14 +237,14 @@ const mutate = (s) => {
 
 /* A report's arguments: the two the page sends, and anything else. njs gives
    a repeated argument as an array. */
+/* $arg_solver and $arg_ms as nginx gives them: a string or absent. */
 const reportArgs = () => {
-    const value = () => rand(4) === 0 ? [bytes(rand(8)), bytes(rand(8))]
-                      : rand(3) === 0 ? pick(['wasm', 'js', '', '0', '01', '1e9', '-1', ' 1', '1\n'])
+    const value = () => rand(3) === 0 ? pick(['wasm', 'js', '', '0', '01', '1e9', '-1', ' 1',
+                                              '1\n', '1%0A', 'w%61sm'])
                       : rand(2) === 0 ? String(rand(1e13)) : bytes(rand(30));
     const args = {};
-    if (rand(5) !== 0) args.solver = value();
-    if (rand(5) !== 0) args.ms = value();
-    if (rand(4) === 0) args[bytes(rand(10))] = value();
+    if (rand(5) !== 0) args.arg_solver = value();
+    if (rand(5) !== 0) args.arg_ms = value();
     return args;
 };
 
@@ -332,8 +332,8 @@ function fuzz(mod, label, count, solved) {
             try {
                 mod.report(rep);
             } catch (err) {
-                fail(label + ': report threw for args=' +
-                     JSON.stringify(rep.args).slice(0, 80) + ': ' + err.message);
+                fail(label + ': report threw for ' +
+                     JSON.stringify(rep.variables).slice(0, 80) + ': ' + err.message);
                 continue;
             }
             if (rep.code !== 204 && rep.code !== 400) {

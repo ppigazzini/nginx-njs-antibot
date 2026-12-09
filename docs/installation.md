@@ -11,8 +11,10 @@
   the njs engine, nginx's default, which nginx.org deprecates.
   `/__antibot_status` names the engine and the njs version.
   [development](development.md#continuous-integration) lists the nginx and
-  njs versions CI runs it under; the newest library method it uses is
-  `String.prototype.startsWith`.
+  njs versions CI runs it under; the library methods it uses beyond ES5.1
+  are `String.prototype.startsWith` and `String.prototype.codePointAt`,
+  both ES6 methods the njs engine lists as
+  [supported](https://nginx.org/en/docs/njs/compatibility.html).
 - `ANTIBOT_SECRET` in the environment nginx starts in, exported to the
   workers with `env ANTIBOT_SECRET;`, at least 32 characters. A reload keeps
   the secret the master started with, so rotating it, after a leak or

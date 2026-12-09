@@ -166,15 +166,17 @@ NJS_ENGINE=qjs ./test/nginx/check.sh
 The config, certificate and module go under a temporary prefix that is
 removed on exit, so it needs no privilege and touches nothing outside it. It
 asserts the gate, the status and headers, the documented policy, a setting
-arriving from the environment, the error log and the URI it names, the
-accept path, the solve report, cookie handling as nginx merges it, the
-routes, the counters, that a reload keeps both the secret and the counters,
-that a reload onto a bad source constant writes its warning once, that a
-setting or report argument ending in a newline is refused, and that a
-request costs at most 2,000 us of worker CPU over a location that proxies
-without njs. njs's `$` matches before a final newline and node's does not,
-and node evaluates the module once where the njs engine runs it for every
-request, so the last two run only here. `test/nginx/request-cost.mjs` reads
+arriving from the environment, the error log, the URI it names and a URI
+above U+FFFF, the accept path, the solve report, cookie handling as nginx
+merges it, the routes, the counters, that a reload keeps both the secret and
+the counters, that a reload onto a bad source constant writes its warning
+once and a reload back onto it after a clean one writes it again, that a
+setting ending in a newline is refused and one holding a newline is reported
+on one line, and that a request costs at most 2,000 us of worker CPU over a
+location that proxies without njs. njs's `$` matches before a final newline
+and node's does not, and node evaluates the module once where the njs engine
+runs it for every request, so the setting ending in a newline and the cost
+run only here. `test/nginx/request-cost.mjs` reads
 the workers' CPU time from `/proc`, so the cost check needs Linux.
 
 ## Measurements

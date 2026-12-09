@@ -82,12 +82,15 @@ fraction, an exponent, a hexadecimal prefix and a trailing newline are
 invalid, and a cookie name or a report path holds only the characters its
 form allows. A report path begins with exactly one `/`. `POW_BITS` above
 `POW_BITS_MAX` is clamped to it. Each value passed over is reported in the
-error log with the rule it breaks and the value used instead. The shared zone
-records which warnings were written, so each set is written once, and a
-reload that brings a different set writes that one; with no zone, every
-request writes them. A cookie name without the `__Host-` prefix is kept and
-reported, because it gives up the guarantee that a host holds only one
-cookie under the name.
+error log with the rule it breaks and the value used instead, written as
+`NAME=value`, cut to 256 characters and encoded as a URI is
+([logging](#logging)). The shared zone records which warnings were written,
+so each set is written once, a reload that brings a different set writes
+that one, and a load with none removes the record, so a set that comes back
+later is written again. With no zone, the warnings are written on every
+request under the njs engine and once per context under QuickJS. A cookie
+name without the `__Host-` prefix is kept and reported, because it gives up
+the guarantee that a host holds only one cookie under the name.
 
 `IDENTITY_FIELD_MAX` and `MAX_COOKIE_CANDIDATES` bound the work one request
 can ask for. A browser sends one cookie under the name, because the `__Host-`
@@ -134,6 +137,11 @@ location = /__antibot_report {
     js_content   antibot.report;
 }
 ```
+
+`report(r)` reads `$arg_solver` and `$arg_ms`, the first argument of each
+name as sent, not decoded, so `solver=w%61sm` is refused. It answers 400 to
+a report whose solver is not `wasm` or `js` or whose wait is not one to ten
+decimal digits without a leading zero, and 204 to one it takes.
 
 `report(r)` counts the solver, counts the solve as slow when the wait is above
 `SLOW_SOLVE_SECONDS`, and writes one line at `CHALLENGE_LOG_LEVEL`. A holder
@@ -206,6 +214,10 @@ Raising `CHALLENGE_LOG_LEVEL` to `warn` or `error` keeps the line at an
 
 A misconfigured secret is written at `error` under the same rule.
 
-Addresses and URIs are encoded before they are logged: bytes outside printable
-ASCII become `\xNN` and characters above U+00FF become `\uNNNN`, so each entry
-occupies one line.
+Addresses, URIs and rejected setting values are cut to 256 characters and
+encoded before they are logged, so each entry occupies one line. A character
+below U+0100 outside printable ASCII, and a backslash, becomes `\xNN`; one
+from U+0100 to U+FFFF becomes `\uNNNN`; one above U+FFFF becomes its UTF-16
+surrogate pair, `\uNNNN\uNNNN`, under either engine. njs 0.8.2 gives the
+module a URI's bytes rather than its characters, so there each byte above
+0x7F becomes `\xNN`.

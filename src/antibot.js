@@ -52,6 +52,19 @@ const ANTIBOT_VERSION = "0.0.0-unbuilt";
 
 const SECRET = process.env.ANTIBOT_SECRET || "";
 
+// Every identity component is attacker-controlled and the whole string is
+// hashed on each request, so an oversized header would otherwise buy an
+// attacker a proportionally larger HMAC. Real values are far below this. A
+// rejected setting is clipped to it in its warning, which the module writes
+// while it loads, so it is declared before the settings.
+const IDENTITY_FIELD_MAX = 256;
+
+function clip(text) {
+    return text.length > IDENTITY_FIELD_MAX
+        ? text.substring(0, IDENTITY_FIELD_MAX)
+        : text;
+}
+
 const CONFIG_WARNINGS = [];
 
 function fail_config(message) {
@@ -59,15 +72,18 @@ function fail_config(message) {
     return true;
 }
 
-// The njs engine runs this file again for every request, so CONFIG_WARNINGS
-// is full again on the next request and draining it here does not carry;
-// QuickJS runs it once per context, so each new context fills it. The shared
-// dictionary outlives the request and a reload, and holds a digest of the
-// warnings last written: a request whose warnings have that digest skips
-// them, and a reload that brings different ones writes those once. Without
-// the zone every request writes them, because there is nowhere to record
-// that one did.
+// The njs engine runs this file again for every request, so config_reported
+// is false again on the next request; QuickJS runs it once per context, so
+// each context reports once. The shared dictionary outlives the request and a
+// reload, and holds a digest of the warnings last written: a request whose
+// warnings have that digest skips them, and a reload that brings different
+// ones writes those once. A load with no warnings removes the digest, so a
+// later load that brings the same warnings back writes them again. Without
+// the zone every request under the njs engine and every context under
+// QuickJS writes them, because there is nowhere to record that one did.
 const CONFIG_WARNED_KEY = "config_warned";
+
+let config_reported = false;
 
 // 48 bits of the SHA-256 of the warnings, a whole number a number zone holds
 // exactly.
@@ -77,10 +93,23 @@ function warnings_digest() {
 }
 
 function report_config(r) {
-    if (CONFIG_WARNINGS.length === 0) {
+    if (config_reported) {
         return;
     }
+    config_reported = true;
     const dict = stats_dict();
+    if (CONFIG_WARNINGS.length === 0) {
+        if (dict !== null) {
+            try {
+                if (dict.get(CONFIG_WARNED_KEY) !== undefined) {
+                    dict.delete(CONFIG_WARNED_KEY);
+                }
+            } catch (err) {
+                // The zone is unusable, so no later load reads the digest either.
+            }
+        }
+        return;
+    }
     if (dict !== null) {
         try {
             const digest = warnings_digest();
@@ -92,8 +121,8 @@ function report_config(r) {
             // The zone is unusable. A misconfiguration is worth repeating.
         }
     }
-    while (CONFIG_WARNINGS.length > 0) {
-        r.error(CONFIG_WARNINGS.shift());
+    for (let i = 0; i < CONFIG_WARNINGS.length; i++) {
+        r.error(CONFIG_WARNINGS[i]);
     }
 }
 
@@ -149,6 +178,8 @@ function is_integer(v, min, max) {
 // breaks, or returns null for a valid one. Every candidate passed over is
 // reported with that rule and the value used instead, so a typo in either
 // place is never silent. BUILTIN values are valid, so a value is always found.
+// A label carries the value as written, which can hold a newline, so it goes
+// through log_field() like anything else a client or an operator wrote.
 function first_valid(candidates, broken) {
     const rejected = [];
     for (let i = 0; i < candidates.length; i++) {
@@ -162,7 +193,7 @@ function first_valid(candidates, broken) {
             }
             return candidates[i][1];
         }
-        rejected.push(candidates[i][0] + " " + why);
+        rejected.push(log_field(candidates[i][0]) + " " + why);
     }
     return null;
 }
@@ -469,17 +500,6 @@ function address_key(address) {
     return groups.slice(0, 4).join(":") + "::/64";
 }
 
-// Every identity component is attacker-controlled and the whole string is
-// hashed on each request, so an oversized header would otherwise buy an
-// attacker a proportionally larger HMAC. Real values are far below this.
-const IDENTITY_FIELD_MAX = 256;
-
-function clip(text) {
-    return text.length > IDENTITY_FIELD_MAX
-        ? text.substring(0, IDENTITY_FIELD_MAX)
-        : text;
-}
-
 // The challenge line goes to the level CHALLENGE_LOG_LEVEL_EFFECTIVE names.
 // njs maps r.log to info, r.warn to warn and r.error to error, and nginx
 // writes a line only at or above the level error_log is set to.
@@ -499,17 +519,29 @@ function log_challenge(r, message) {
 // A URI and an address reach the log as the client sent them, and nginx writes
 // one line per call. Everything outside printable ASCII is encoded, so a
 // percent-encoded newline stays inside the line it belongs to.
+//
+// The njs engine holds a code point above U+FFFF as one character, and
+// QuickJS and node hold it as a surrogate pair. codePointAt() reads the whole
+// code point under each, which is written as its pair, and the second half is
+// skipped where charCodeAt() shows the string holds it apart.
 function log_field(text) {
     const s = clip(String(text));
     let out = "";
     for (let i = 0; i < s.length; i++) {
-        const c = s.charCodeAt(i);
+        const c = s.codePointAt(i);
         if (c >= 0x20 && c < 0x7f && c !== 0x5c) {
             out += s[i];
         } else if (c < 0x100) {
             out += "\\x" + ("0" + c.toString(16)).slice(-2);
-        } else {
+        } else if (c < 0x10000) {
             out += "\\u" + ("000" + c.toString(16)).slice(-4);
+        } else {
+            const v = c - 0x10000;
+            out += "\\u" + (0xd800 + (v >> 10)).toString(16) +
+                   "\\u" + (0xdc00 + (v & 0x3ff)).toString(16);
+            if (s.charCodeAt(i) !== c) {
+                i++;
+            }
         }
     }
     return out;
@@ -855,11 +887,13 @@ const SLOW_SOLVE_SECONDS = 10;
 // from navigation to the nonce, once it has written the cookie. REPORT_PATH is
 // served from a location gated by check(), so only a client holding a valid
 // cookie reaches this. A holder can send it again, so the counts are what
-// visitors report.
+// visitors report. $arg_solver and $arg_ms are the first argument of each
+// name, as sent and not decoded; r.args would decode every argument in the
+// query string into an object first.
 function report(r) {
     report_config(r);
-    const solver = r.args.solver;
-    const ms = r.args.ms;
+    const solver = r.variables.arg_solver;
+    const ms = r.variables.arg_ms;
     if ((solver !== "wasm" && solver !== "js") || !is_decimal(ms, 10)) {
         r.return(400, "");
         return;

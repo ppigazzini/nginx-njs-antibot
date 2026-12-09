@@ -169,7 +169,8 @@ records a digest of the warnings written. A flag recorded only that some
 warning had been written, and the zone outlives a reload, so a bad value a
 reload brought in was used silently until a stop and a start. With the
 digest, a reload that changes the warnings writes them, and the same warnings
-after a reload are not written again.
+after a reload are not written again. A load with no warnings removes the
+digest: kept, it silenced a bad value that a later reload brought back.
 
 ## The build
 

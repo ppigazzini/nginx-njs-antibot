@@ -50,14 +50,23 @@ if (policy === null) {
     process.exit(2);
 }
 
-/* The request object njs hands the module, built from a node request. */
+/* The request object njs hands the module, built from a node request. Each
+   $arg_ variable is the first argument of its name in the query string, as
+   sent and not decoded. */
 const njsRequest = (req) => {
     const url = new URL(req.url, 'http://127.0.0.1');
+    const variables = { request_uri: req.url };
+    const query = req.url.indexOf('?') === -1 ? '' : req.url.substring(req.url.indexOf('?') + 1);
+    for (const pair of query.split('&')) {
+        const eq = pair.indexOf('=');
+        const key = 'arg_' + (eq === -1 ? pair : pair.substring(0, eq));
+        if (!(key in variables)) variables[key] = eq === -1 ? '' : pair.substring(eq + 1);
+    }
     const out = {
         remoteAddress: req.socket.remoteAddress,
         uri: url.pathname,
-        variables: { request_uri: req.url },
-        args: Object.fromEntries(url.searchParams),
+        variables,
+        args: {},
         headersIn: {
             'User-Agent': req.headers['user-agent'],
             'Accept-Language': req.headers['accept-language'],
@@ -89,7 +98,8 @@ const server = http.createServer((req, res) => {
     if (req.url.startsWith('/__antibot_report')) {
         const r = njsRequest(req);
         mod.report(r);
-        seen.reports.push({ args: r.args, code: r.code });
+        seen.reports.push({ solver: r.variables.arg_solver, ms: r.variables.arg_ms,
+                            code: r.code });
         res.writeHead(r.code).end();
         return;
     }
@@ -115,10 +125,10 @@ try {
     console.log('challenges served ' + seen.challenges + ', solved cookie accepted ' +
                 seen.accepted + ' time(s), after ' + secs + ' s');
     for (const r of seen.reports) {
-        console.log('report ' + JSON.stringify(r.args) + ' -> ' + r.code);
+        console.log('report solver=' + r.solver + ' ms=' + r.ms + ' -> ' + r.code);
     }
     ok = seen.accepted > 0 && seen.reports.length === 1 && seen.reports[0].code === 204 &&
-         seen.reports[0].args.solver === (wasm === 'object' ? 'wasm' : 'js');
+         seen.reports[0].solver === (wasm === 'object' ? 'wasm' : 'js');
 } finally {
     await browser.close();
     server.close();

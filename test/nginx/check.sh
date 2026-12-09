@@ -234,6 +234,18 @@ if grep -q 'uri=/__antibot_challenge' "$TMP/logs/error.log"; then
 fi
 ok "$count challenge lines, none forged, each naming the requested URI"
 
+# njs 1.0.2 gives the module U+1F600 as a character, which the njs engine
+# holds as one and QuickJS as two; both log the pair. njs 0.8.2 gives it the
+# four bytes of its UTF-8, each logged as \xNN. curl percent-encodes a byte
+# above 0x7f in a URL, so the bytes go in a request target, sent as given.
+curl -ks --request-target "/$(printf '\xf0\x9f\x98\x80')" "$URL/" -o /dev/null
+logged=$(grep -o 'uri=/[^ ]*$' "$TMP/logs/error.log" | tail -1)
+case $logged in
+    'uri=/\ud83d\ude00' | 'uri=/\xf0\x9f\x98\x80') ;;
+    *) fail "U+1F600 in a URI was logged as '$logged'" ;;
+esac
+ok "U+1F600 in a URI is logged as ${logged#uri=/}"
+
 echo "== the accept path =="
 
 # Everything above drives check() down its reject branch.
@@ -267,8 +279,8 @@ code=$(curl -ks -o /dev/null -w '%{http_code}' -X POST -A "$ua" "$URL$report")
 code=$(curl -ks -o /dev/null -w '%{http_code}' -X POST -A "$ua" -H "Cookie: $cookie" \
          "$URL/__antibot_report?solver=gpu&ms=1")
 [ "$code" = "400" ] || fail "a malformed report answered $code"
-# njs decodes %0A into the argument, and its $ matches before a final
-# newline, so this is the case only njs can show refused.
+# report() reads $arg_ms, the argument as sent, so %0A reaches it as three
+# characters, none of them a newline.
 code=$(curl -ks -o /dev/null -w '%{http_code}' -X POST -A "$ua" -H "Cookie: $cookie" \
          "$URL/__antibot_report?solver=wasm&ms=123%0A")
 [ "$code" = "400" ] || fail "a wait ending in a newline answered $code"
@@ -399,6 +411,26 @@ fi
 ok "a reload writes its own warnings once: WINDOW_SIZE=0 once, POW_BITS=999 again"
 install -m 644 "$MODULE" "$TMP/njs/antibot.js"
 
+# A load with no warnings removes the digest, so a bad constant that a later
+# reload brings back is written again.
+stop_nginx
+: > "$TMP/logs/error.log"
+start_nginx
+for module in bad clean bad; do
+    if [ "$module" = bad ]; then
+        sed 's/^const WINDOW_SIZE = .*;$/const WINDOW_SIZE = 0;/' "$MODULE" > "$TMP/njs/antibot.js"
+    else
+        install -m 644 "$MODULE" "$TMP/njs/antibot.js"
+    fi
+    reload
+    for _ in $(seq 8); do curl -ks "$URL/" -o /dev/null; done
+done
+window_warned=$(grep -c 'WINDOW_SIZE=0 is not' "$TMP/logs/error.log" || true)
+[ "$window_warned" -eq 2 ] \
+    || fail "a bad constant, a clean module, then the bad constant wrote $window_warned warnings, expected 2"
+ok "a bad constant brought back after a clean load is written again"
+install -m 644 "$MODULE" "$TMP/njs/antibot.js"
+
 echo "== a value ending in a newline =="
 
 # njs compiles a RegExp with PCRE2, where $ also matches before a final
@@ -407,7 +439,8 @@ echo "== a value ending in a newline =="
 # the script's string literal and break the page for every visitor.
 stop_nginx
 : > "$TMP/logs/error.log"
-start_nginx ANTIBOT_COOKIE_NAME=$'__Host-nl\n' ANTIBOT_REPORT_PATH=$'/nl\n'
+start_nginx ANTIBOT_COOKIE_NAME=$'__Host-nl\n' ANTIBOT_REPORT_PATH=$'/nl\n' \
+    ANTIBOT_POW_BITS=$'22\nantibot: forged'
 curl -ks "$URL/" > "$TMP/nl.html"
 sed -n '/^<script>$/,/^<\/script>$/p' "$TMP/nl.html" | sed '1d;$d' > "$TMP/nl.js"
 [ -s "$TMP/nl.js" ] || fail "no inline script found in the page"
@@ -416,10 +449,19 @@ if grep -q '__Host-nl\|"/nl' "$TMP/nl.html"; then
     fail "a setting ending in a newline reached the page"
 fi
 for setting in ANTIBOT_COOKIE_NAME=__Host-nl ANTIBOT_REPORT_PATH=/nl; do
-    grep -q "$setting" "$TMP/logs/error.log" \
-        || fail "$setting followed by a newline was not reported"
+    grep -qF "$setting\\x0a is not" "$TMP/logs/error.log" \
+        || fail "$setting followed by a newline was not reported encoded"
 done
 ok "a cookie name and a report path ending in a newline fell back and were reported"
+
+# A rejected value is encoded like a URI, so a newline inside it cannot start
+# a line that reads as the module's.
+if grep -q '^antibot: forged' "$TMP/logs/error.log"; then
+    fail "a setting with a newline inside it wrote a line of its own"
+fi
+grep -qF 'ANTIBOT_POW_BITS=22\x0aantibot: forged is not' "$TMP/logs/error.log" \
+    || fail "a setting with a newline inside it was not reported encoded"
+ok "a setting with a newline inside it is reported on one line"
 
 echo "== the cost of a request =="
 
