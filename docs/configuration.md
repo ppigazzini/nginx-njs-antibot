@@ -144,7 +144,7 @@ catch-all and the backend, one request per solve, and nothing is counted.
 `status(r)` returns the counters as text:
 
 ```
-version 0.0.2
+version 0.0.3
 bits 22
 window 21600
 zone antibot
