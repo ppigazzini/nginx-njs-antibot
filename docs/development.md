@@ -290,9 +290,9 @@ against a stub `gh`, and checks that `release.yml` runs the gate before the
 build and before signing, on every push, because a release runs them once.
 
 The `example` job runs `test/nginx/check.sh`, the [nginx lane](#under-nginx),
-in five configurations: under the nginx and njs `ubuntu-26.04` ships, njs
-0.9.4, under the njs engine; and under nginx.org's mainline and stable
-packages, unpacked by `test/nginx/nginx-org.sh`, each under
+on one runner in five configurations: under the nginx and njs `ubuntu-26.04`
+ships, njs 0.9.4, under the njs engine; and under nginx.org's mainline and
+stable packages, unpacked by `test/nginx/nginx-org.sh`, each under
 `js_engine njs` and `js_engine qjs`. `NGINX_MAINLINE`, `NGINX_STABLE` and
 `NJS` in `build.yml` pin those versions, and the job writes a warning when a
 channel has a newer one; raise them by hand. The lane is the only place the
