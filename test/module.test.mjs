@@ -1763,8 +1763,9 @@ await section("the counters report what the module did", async () => {
 });
 
 /* status() names the engine from the njs global, where njs.dump() exists under
-   the njs engine only. node has no njs global. Under nginx the lane checks the
-   name against the js_engine it configured. */
+   the njs engine only. node has no njs global. Under nginx the lane checks
+   that it names QuickJS. A copy loaded under the njs engine serves and writes
+   that the engine is not supported; one loaded under QuickJS does not. */
 await section("status names the engine", async () => {
     const engine = () => {
         const r = makeR(null);
@@ -1780,6 +1781,21 @@ await section("status names the engine", async () => {
         check(engine() === 'njs 1.0.2', 'with njs.dump, status named ' + engine());
         globalThis.njs = { version: '1.0.2' };
         check(engine() === 'QuickJS 1.0.2', 'without njs.dump, status named ' + engine());
+        const UNSUPPORTED = 'js_engine is njs, which this module does not support';
+        for (const [name, njs] of [['njs', { version: '1.0.2', dump() { return ''; } }],
+                                   ['QuickJS', { version: '1.0.2' }]]) {
+            globalThis.njs = njs;
+            const copy = await variantWith([]);
+            const logged = [];
+            const r = makeR(null, '203.0.113.5');
+            r.error = (m) => logged.push(m);
+            copy.serve_challenge(r);
+            check(r.code === 200, 'under ' + name + ' the challenge answered ' + r.code);
+            const warned = logged.some((m) => m.indexOf(UNSUPPORTED) !== -1);
+            check(warned === (name === 'njs'), 'under ' + name + ' the engine warning was ' +
+                  (warned ? '' : 'not ') + 'written: ' + logged.join(' | '));
+        }
+        console.log('  the njs engine is named and warned about; QuickJS is not');
     } finally {
         delete globalThis.njs;
         if (saved !== undefined) Object.defineProperty(globalThis, 'njs', saved);

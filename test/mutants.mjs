@@ -17,12 +17,9 @@
  * The list is fixed. A generated set has a different survivor list on every
  * run, which fails at random and teaches nothing.
  *
- * Four defects are left out because the suite that catches them is the
- * nginx lane in CI, which needs a server: dropping the nosniff header,
- * dropping the no-store header, checking a value with an anchored pattern,
- * whose $ only njs lets match before a final newline, and splitting the page
- * template with a regular expression at the top level, which costs a request
- * 8 ms under the njs engine and nothing in node.
+ * Two defects are left out because the suite that catches them is the nginx
+ * lane in CI, which needs a server: dropping the nosniff header and dropping
+ * the no-store header.
  */
 
 import fs from 'fs';
@@ -154,6 +151,9 @@ const MUTANTS = [
      [['const COOKIE_TTL = null;', 'const COOKIE_TTL = 1;'],
       ['return v < floor ? "is below twice WINDOW_SIZE=" + floor : null;',
        'return null;']]],
+    ['the njs engine goes unwarned', 'module',
+     [['if (engine_name().indexOf("njs ") === 0) {', 'if (false) {']],
+     'status names the engine'],
     ['status names one engine whatever runs', 'module',
      [['return (typeof njs.dump === "function" ? "njs" : "QuickJS") + " " + njs.version;',
        'return "njs " + njs.version;']]],
@@ -200,7 +200,7 @@ const MUTANTS = [
        '            out += "\\\\u" + ("000" + c.toString(16)).slice(-4);']],
      'the log line survives a URI with a newline'],
     ['the second half of a pair is logged again', 'module',
-     [['                i++;\n', '']],
+     [['(v & 0x3ff)).toString(16);\n            i++;', '(v & 0x3ff)).toString(16);']],
      'the log line survives a URI with a newline'],
     ['report() decodes the whole query string', 'module',
      [['    const solver = r.variables.arg_solver;', '    const solver = r.args.solver;'],

@@ -1,11 +1,12 @@
 /*
- * Server cost per request under nginx and njs: the harness behind the njs
- * figures in docs/security.md.
+ * Server cost per request under nginx.org's nginx and njs, under QuickJS: the
+ * harness behind the nginx figures in docs/security.md.
  *
  *   taskset -c 2,6 node test/bench/njs-cost.mjs [module]
  *   NGINX_MODULES=/path/to/modules taskset -c 2,6 node test/bench/njs-cost.mjs
  *
- * Starts nginx from PATH with one worker under a temporary prefix, plain HTTP
+ * test/nginx/nginx-org.sh unpacks the nginx and the module it needs. Starts
+ * nginx from PATH with one worker under a temporary prefix, plain HTTP
  * on loopback, and calls each handler through its own location, one request
  * at a time over one keep-alive connection. A handler's cost is the median
  * latency of its location minus the median of a location that returns 204
@@ -64,6 +65,7 @@ events {}
 http {
     access_log off;
     ${temp}
+    js_engine qjs;
     js_path ${prefix};
     js_import antibot.js;
     js_import version.js;

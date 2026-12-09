@@ -2,29 +2,26 @@
 
 ## Requirements
 
-- nginx with
-  [`ngx_http_js_module`](https://nginx.org/en/docs/http/ngx_http_js_module.html)
-  and
+- [nginx.org's packages](https://nginx.org/en/linux_packages.html) of
+  nginx, current stable or mainline, with nginx.org's njs module,
+  `nginx-module-njs`, and `js_engine qjs;` in the `http` block. This is the
+  one build the module supports and CI tests, at the versions
+  [development](development.md#continuous-integration) names; distribution
+  packages and the njs engine are not supported.
+  [decisions](decisions.md#the-gate) says why. Under the njs engine, which
+  nginx.org deprecates, the module serves and writes that the engine is not
+  supported to the error log. `/__antibot_status` names the engine and the
+  njs version. nginx.org's 1.31.11 and 1.30.9 fix a use-after-free in
+  subrequests, CVE-2026-137663, and the gate works by subrequest through
   [`ngx_http_auth_request_module`](https://nginx.org/en/docs/http/ngx_http_auth_request_module.html),
-  and `js_engine qjs;` in the `http` block with njs 1.0.1 or later.
-  [decisions](decisions.md#the-gate) says why. The example is written for
-  nginx.org's packages, nginx 1.29.3 or later, which adds
-  `add_header_inherit`; nginx.org's 1.31.11 and 1.30.9 fix a use-after-free
-  in subrequests, CVE-2026-137663, and the gate works by subrequest. The module also runs under
-  the njs engine, nginx's default, which nginx.org deprecates.
-  `/__antibot_status` names the engine and the njs version.
-  [development](development.md#continuous-integration) lists the nginx and
-  njs versions CI runs it under; the library methods it uses beyond ES5.1
-  are `String.prototype.startsWith` and `String.prototype.codePointAt`,
-  both ES6 methods the njs engine lists as
-  [supported](https://nginx.org/en/docs/njs/compatibility.html).
+  which the packages include.
 - `ANTIBOT_SECRET` in the environment nginx starts in, exported to the
   workers with `env ANTIBOT_SECRET;`, at least 32 characters. A reload keeps
   the secret the master started with, so rotating it, after a leak or
   otherwise, takes a stop and a start, and invalidates every cookie in
   circulation. Every other setting is optional and read the same way;
-  [configuration](configuration.md) lists them and says what a reload and
-  the `env NAME=value;` form do to them.
+  [configuration](configuration.md) lists them and says what a reload does
+  to them.
 - Every host serving the site needs the same `ANTIBOT_SECRET`,
   `ANTIBOT_WINDOW_SIZE`, `ANTIBOT_COOKIE_NAME`, `ANTIBOT_TRANSLATION_PREFIX`
   and `ANTIBOT_POW_BITS`. A cookie is solved against one host and presented

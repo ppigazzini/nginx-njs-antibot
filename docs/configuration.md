@@ -19,9 +19,8 @@ must match on every host serving the site;
 A variable reaches the module from the environment the nginx master process
 started in. A reload keeps the values the master started with, so a new value
 takes a stop and a start; `test/nginx/check.sh` asserts it under each nginx
-and njs CI runs. The `env NAME=value;` form differs between versions: nginx
-1.24.0 with njs 0.8.2 ignored it on a reload and on a start, and nginx 1.28.3
-with njs 0.9.4 applied it on a reload. Set values in the environment.
+CI runs. Set values in the environment, not with the `env NAME=value;`
+form.
 
 ## Contract
 
@@ -80,18 +79,17 @@ among the environment, the constant in `src/antibot.js`, and a built-in value
 equal to the default in the table. A value is valid by the characters it
 holds: a number is decimal digits and nothing else, so whitespace, a sign, a
 fraction, an exponent, a hexadecimal prefix and a trailing newline are
-invalid, and a cookie name or a report path holds only the characters its
-form allows. A report path begins with exactly one `/`. `POW_BITS` above
+invalid, and a cookie name or a report path holds only the characters its form
+allows. A report path begins with exactly one `/`. `POW_BITS` above
 `POW_BITS_MAX` is clamped to it. Each value passed over is reported in the
 error log with the rule it breaks and the value used instead, written as
-`NAME=value`, cut to 256 characters and encoded as a URI is
-([logging](#logging)). The shared zone records which warnings were written,
-so each set is written once, a reload that brings a different set writes
-that one, and a load with none removes the record, so a set that comes back
-later is written again. With no zone, the warnings are written on every
-request under the njs engine and once per context under QuickJS. A cookie
-name without the `__Host-` prefix is kept and reported, because it gives up
-the guarantee that a host holds only one cookie under the name.
+`NAME=value` and encoded as [logging](#logging) describes. The shared zone
+records which warnings were written, so each set is written once, a reload
+that brings a different set writes that one, and a load with none removes the
+record, so a set that comes back later is written again. With no zone, the
+warnings are written once per context. A cookie name without the `__Host-`
+prefix is kept and reported, because it gives up the guarantee that a host
+holds only one cookie under the name.
 
 `IDENTITY_FIELD_MAX` and `MAX_COOKIE_CANDIDATES` bound the work one request
 can ask for. A browser sends one cookie under the name, because the `__Host-`
@@ -190,9 +188,8 @@ js_shared_dict_zone zone=antibot:32k type=number;
 
 Without that zone the gate behaves exactly as it does with it, `status`
 answers `zone missing` rather than reporting zeros, and a configuration
-warning is written on every request under the njs engine and once per
-context under QuickJS, rather than once, because there is nowhere else to
-record that one was written.
+warning is written once per context rather than once, because there is
+nowhere else to record that one was written.
 
 Counting never fails a request: a full zone is not a reason to refuse a
 visitor.
@@ -229,6 +226,4 @@ Addresses, URIs and rejected setting values are cut to 256 characters and
 encoded before they are logged, so each entry occupies one line. A character
 below U+0100 outside printable ASCII, and a backslash, becomes `\xNN`; one
 from U+0100 to U+FFFF becomes `\uNNNN`; one above U+FFFF becomes its UTF-16
-surrogate pair, `\uNNNN\uNNNN`, under either engine. njs 0.8.2 gives the
-module a URI's bytes rather than its characters, so there each byte above
-0x7F becomes `\xNN`.
+surrogate pair, `\uNNNN\uNNNN`.

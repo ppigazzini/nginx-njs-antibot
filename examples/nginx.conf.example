@@ -1,5 +1,5 @@
 # Minimal wiring for nginx-njs-antibot, for nginx.org's packages: nginx
-# 1.29.3 or later and its njs module, 1.0.1 or later.
+# stable or mainline and its njs module, the one build the module supports.
 # Replace SERVER_NAME. Secret: openssl rand -hex 32. Validate: nginx -t
 # https://nginx.org/en/docs/njs/
 
@@ -7,8 +7,7 @@ load_module modules/ngx_http_js_module.so;
 
 # Each variable reaches the module from the environment nginx started in, and
 # a reload keeps the values the master started with, so a new value takes a
-# stop and a start. Whether the env NAME=value form reaches the module depends
-# on the njs version, so set values in the environment.
+# stop and a start. Set values in the environment, not with env NAME=value.
 
 # At least 32 characters.
 env ANTIBOT_SECRET;
@@ -30,15 +29,15 @@ events {
 }
 
 http {
-    # QuickJS, which nginx.org recommends; its njs engine is deprecated and
-    # costs a request about three times as much here.
+    # The module runs under QuickJS only; nginx.org deprecates its njs
+    # engine.
     js_engine qjs;
     js_path   /etc/nginx/njs/;
     js_import antibot from antibot.js;
 
-    # A module variable does not outlive a request under the njs engine, or
-    # a context under QuickJS, so the counters live here or nowhere. Without
-    # this the gate works and /__antibot_status says the zone is missing.
+    # A module variable lives in one context of one worker, so the counters
+    # live here or nowhere. Without this the gate works and
+    # /__antibot_status says the zone is missing.
     js_shared_dict_zone zone=antibot:32k type=number;
 
     upstream backend {

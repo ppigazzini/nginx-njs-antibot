@@ -6,14 +6,13 @@
 # Usage:
 #   ./test/nginx/check.sh                 dist/antibot.js, port 8443
 #   ./test/nginx/check.sh dist/antibot.js 8443
-#   NJS_ENGINE=njs ./test/nginx/check.sh  under js_engine njs
 #
-# NJS_ENGINE, njs or qjs, replaces the example's js_engine; unset, the
-# example's qjs runs. The lane fails unless status() names the engine asked
-# for. NGINX_MODULES names a directory holding
+# The example runs as written, under js_engine qjs, and the lane fails unless
+# status() names QuickJS. NGINX_MODULES names a directory holding
 # ngx_http_js_module.so ahead of the usual ones.
 #
-# Needs nginx with ngx_http_js_module, openssl, python3 and node. The module,
+# Needs nginx.org's nginx and njs module, which test/nginx/nginx-org.sh
+# unpacks, and openssl, python3 and node. The module,
 # a certificate and a config are written under a temporary prefix and removed
 # on exit; nothing outside it is touched.
 set -euo pipefail
@@ -23,12 +22,6 @@ readonly PORT=${2:-8443}
 ROOT=$(cd "$(dirname "$0")/../.." && pwd -P)
 readonly ROOT
 readonly URL=https://localhost:$PORT
-readonly NJS_ENGINE=${NJS_ENGINE:-}
-case "$NJS_ENGINE" in
-    "") engine_sed=() ;;
-    njs | qjs) engine_sed=(-e "s|^    js_engine qjs;|    js_engine $NJS_ENGINE;|") ;;
-    *) echo "NJS_ENGINE is '$NJS_ENGINE', not njs or qjs" >&2; exit 2 ;;
-esac
 
 cd "$ROOT"
 [ -f "$MODULE" ] || { echo "$MODULE not found; run ./build.sh first" >&2; exit 2; }
@@ -113,7 +106,6 @@ sed -e "s|^load_module .*|load_module $module_so;|" \
     -e "/^http {/a \\    fastcgi_temp_path     $TMP/fastcgi;" \
     -e "/^http {/a \\    uwsgi_temp_path       $TMP/uwsgi;" \
     -e "/^http {/a \\    scgi_temp_path        $TMP/scgi;" \
-    "${engine_sed[@]}" \
     -e "/^        server_name /a \\        add_header X-Server-Block on always;" \
     -e "s|listen              443 ssl;|listen              $PORT ssl;|" \
     -e "s|# set_real_ip_from 10.0.0.0/8;|set_real_ip_from 127.0.0.1;|" \
@@ -155,11 +147,7 @@ start_nginx
 echo "== the engine =="
 
 engine=$(curl -ks "$URL/__antibot_status" | sed -n 's/^engine //p')
-case "${NJS_ENGINE:-qjs}" in
-    njs) want=njs ;;
-    qjs) want=QuickJS ;;
-esac
-[ "${engine%% *}" = "$want" ] || fail "status names the engine '$engine', not $want"
+[ "${engine%% *}" = QuickJS ] || fail "status names the engine '$engine', not QuickJS"
 ok "the module runs under $engine"
 
 echo "== the gate =="
@@ -292,14 +280,13 @@ case $line in
 esac
 ok "a raw byte in the URI reaches the log encoded: ${line##* }"
 
-# njs 1.0.2 gives the module U+1F600 as a character, which the njs engine
-# holds as one and QuickJS as two; both log the pair. njs 0.8.2 gives it the
-# four bytes of its UTF-8, each logged as \xNN. curl percent-encodes a byte
-# above 0x7f in a URL, so the bytes go in a request target, sent as given.
+# QuickJS holds U+1F600 as a surrogate pair, and the module logs the pair.
+# curl percent-encodes a byte above 0x7f in a URL, so the bytes go in a
+# request target, sent as given.
 curl -ks --request-target "/$(printf '\xf0\x9f\x98\x80')" "$URL/" -o /dev/null
 logged=$(grep -o 'uri=/[^ ]*$' "$TMP/logs/error.log" | tail -1)
 case $logged in
-    'uri=/\ud83d\ude00' | 'uri=/\xf0\x9f\x98\x80') ;;
+    'uri=/\ud83d\ude00') ;;
     *) fail "U+1F600 in a URI was logged as '$logged'" ;;
 esac
 ok "U+1F600 in a URI is logged as ${logged#uri=/}"
@@ -419,8 +406,7 @@ echo "== a reload =="
 # does not change the master's environment. The module reads its settings when
 # the configuration is loaded, so a reload signalled from an environment with
 # another secret keeps the old one, and rotating the secret takes a stop and a
-# start. The shared zone outlives the reload, and the counters with it. Both
-# hold under njs 0.8.2 and 0.9.4.
+# start. The shared zone outlives the reload, and the counters with it.
 probe() { curl -ks -A probe/1 "$URL/" | grep -o 'var challenge="[0-9a-f]*"'; }
 reload() {
     local before
@@ -498,10 +484,9 @@ install -m 644 "$MODULE" "$TMP/njs/antibot.js"
 
 echo "== a value ending in a newline =="
 
-# njs compiles a RegExp with PCRE2, where $ also matches before a final
-# newline, so only this lane shows such a value refused. A ConfigMap written
-# with a | block ends a value that way. Inserted into the page, it would end
-# the script's string literal and break the page for every visitor.
+# A ConfigMap written with a | block ends a value with a newline. Inserted
+# into the page, it would end the script's string literal and break the page
+# for every visitor, so the module refuses it under nginx too.
 stop_nginx
 : > "$TMP/logs/error.log"
 start_nginx ANTIBOT_COOKIE_NAME=$'__Host-nl\n' ANTIBOT_REPORT_PATH=$'/nl\n' \
@@ -532,10 +517,8 @@ ok "a setting with a newline inside it is reported on one line"
 echo "== the cost of a request =="
 
 # Worker CPU per request on each path, less a location that proxies without
-# njs. The regular expression split of the page template at the module's top
-# level cost 8.7 to 25 ms a request under the njs engine and nothing in node,
-# where the suites run; the ceiling is a tenth of that and about ten times
-# what each lane measures. A fresh nginx, so the counters above are unmoved.
+# njs. The ceiling is about thirty times what a lane measures. A fresh nginx,
+# so the counters above are unmoved.
 readonly COST_CEILING_US=2000
 stop_nginx
 start_nginx ANTIBOT_POW_BITS=8

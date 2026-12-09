@@ -102,11 +102,8 @@ passed, a crash, a timeout and an anchor that no longer matches each
 fail the run. Run it with `node test/mutants.mjs [module]`.
 
 The list is fixed because a generated set has a different survivor list on
-every run. Four defects are left out because the nginx lane is what catches
-them: dropping the `nosniff` header, dropping `no-store`, checking a value
-with an anchored pattern, which only njs lets match before a final newline,
-and splitting the page template with a regular expression at the top level,
-which costs a request 8 ms under the njs engine and nothing in node.
+every run. Two defects are left out because the nginx lane is what catches
+them: dropping the `nosniff` header and dropping `no-store`.
 
 `test/module-fuzz.mjs` throws random and deliberately awkward cookies,
 addresses, headers and report arguments at `check()`, `serve_challenge()` and
@@ -144,17 +141,15 @@ as broken.
 ./test/nginx/check.sh                  # dist/antibot.js on port 8443
 ./test/nginx/check.sh dist/antibot.js 8443
 NGINX_MODULES=/path/to/modules ./test/nginx/check.sh   # njs outside the system paths
-NJS_ENGINE=njs ./test/nginx/check.sh   # js_engine njs; the example's qjs by default
 ```
 
-Serves `examples/nginx.conf.example` under a real nginx with two workers and
-drives the module through njs, which is the only place it runs outside node.
-`NJS_ENGINE` replaces the example's `js_engine qjs;`, and the lane fails
-unless `/__antibot_status` names that engine, or QuickJS when it is unset.
-The lane's copy sets a header in the server block, which the challenge must
-keep through `add_header_inherit merge`, and checks that `/robots.txt` and
-`/.well-known/` reach the backend ungated. An
-`X-Real-IP` header from the lane's own host sets the client address, through
+Serves `examples/nginx.conf.example` as written, under nginx.org's nginx and
+njs module with `js_engine qjs;`, with two workers, which is the only place
+the module runs outside node. The lane fails unless `/__antibot_status` names
+QuickJS. The lane's copy sets a header in the server block, which the
+challenge must keep through `add_header_inherit merge`, and checks that
+`/robots.txt` and `/.well-known/` reach the backend ungated. An `X-Real-IP`
+header from the lane's own host sets the client address, through
 `set_real_ip_from` and `real_ip_header`.
 
 `test/nginx/nginx-org.sh` unpacks nginx and the njs module from nginx.org's
@@ -166,7 +161,7 @@ package list against the index and each package against the list:
 ./test/nginx/nginx-org.sh mainline 1.31.11 1.0.2 /tmp/nginx-org
 PATH=/tmp/nginx-org/root/usr/sbin:$PATH \
 NGINX_MODULES=/tmp/nginx-org/root/usr/lib/nginx/modules \
-NJS_ENGINE=qjs ./test/nginx/check.sh
+./test/nginx/check.sh
 ```
 
 The config, certificate and module go under a temporary prefix that is
@@ -179,10 +174,7 @@ the counters, that a reload onto a bad source constant writes its warning
 once and a reload back onto it after a clean one writes it again, that a
 setting ending in a newline is refused and one holding a newline is reported
 on one line, and that a request costs at most 2,000 us of worker CPU over a
-location that proxies without njs. njs's `$` matches before a final newline
-and node's does not, and node evaluates the module once where the njs engine
-runs it for every request, so the setting ending in a newline and the cost
-run only here. `test/nginx/request-cost.mjs` reads
+location that proxies without njs. `test/nginx/request-cost.mjs` reads
 the workers' CPU time from `/proc`, so the cost check needs Linux.
 
 ## Measurements
@@ -311,9 +303,9 @@ against a stub `gh`, and checks that `release.yml` runs the gate before the
 build and before signing, on every push, because a release runs them once.
 
 The `example` job runs `test/nginx/check.sh`, the [nginx lane](#under-nginx),
-on one runner in four configurations: nginx.org's mainline and stable
-packages, unpacked by `test/nginx/nginx-org.sh`, each under `js_engine njs`
-and `js_engine qjs`. The example is written for nginx.org's packages. `NGINX_MAINLINE`, `NGINX_STABLE` and
+on one runner, twice: under nginx.org's current mainline and stable
+packages, unpacked by `test/nginx/nginx-org.sh`, the one build the module
+supports. `NGINX_MAINLINE`, `NGINX_STABLE` and
 `NJS` in `build.yml` pin those versions, and the job writes a warning when a
 channel has a newer one; raise them by hand. The lane is the only place the
 module runs in njs, not node. The job also runs

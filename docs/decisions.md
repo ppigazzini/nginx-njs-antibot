@@ -102,19 +102,20 @@ share 300s does; [configuration](configuration.md#difficulty) gives both.
 
 ## The gate
 
-**The documented engine is QuickJS.** nginx.org deprecates the njs engine,
-nginx's default, since njs 1.0.0 and directs new configurations to QuickJS
+**The module runs on nginx.org's builds under QuickJS, and nothing else.**
+Fishtest runs nginx.org's packages, and one build tested well beats several
+tested thinly. nginx.org deprecates its njs engine, nginx's default, since
+njs 1.0.0 and directs new configurations to QuickJS
 ([`js_engine`](https://nginx.org/en/docs/http/ngx_http_js_module.html#js_engine)).
 njs 1.0.1 fixed QuickJS's reuse of a context after an internal redirect
-([changes](https://nginx.org/en/docs/njs/changes.html)), and the challenge
-is served through one, `error_page 401 =`, so the floor is njs 1.0.1. The
-njs engine runs the module's top-level code again for every request; QuickJS
-runs it once for each context, and a context serves one request at a time
-from a pool of `js_context_reuse` per worker
+([changes](https://nginx.org/en/docs/njs/changes.html)), and the challenge is
+served through one, `error_page 401 =`. QuickJS runs the module's top-level
+code once for each context, and a context serves one request at a time from
+a pool of `js_context_reuse` per worker
 ([integration](https://nginx.org/en/docs/njs/integration.html)). Nothing a
-request writes to a module variable reaches every later request under either
-engine, so the module keeps its state in the shared zone and behaves the
-same under both; the nginx lane runs it under each.
+request writes to a module variable reaches every later request, so the
+module keeps its state in the shared zone. CI runs nginx.org's current
+stable and mainline; under the njs engine the module serves and warns.
 
 **The difficulty in the page is advisory, and the server verifies with its
 own.** `pow_valid` reads `POW_BITS_EFFECTIVE`, and a cookie carries a slot and
@@ -187,14 +188,13 @@ and turned `22.5` into a difficulty of 16, 64 times easier than the default.
 A number is now decimal digits and nothing else.
 
 **A value is checked by the characters it holds, never by an anchored
-pattern.** njs compiles a RegExp with PCRE2 and without
-`PCRE2_DOLLAR_ENDONLY`, so `$` also matches before a final newline. Under
-nginx 1.24.0 and njs 0.8.2, `/^[0-9]{1,12}$/` took `"123\n"`, and node, where
-the module suites run, refuses it. A cookie name ending in a newline passed,
+pattern.** A negated class reads every character the value holds and refuses
+one outside the set, a final newline included, whatever a regular expression
+engine does with `$` there. A cookie name ending in a newline once passed,
 wrote no warning, and ended the page script's string literal, so the page
-failed for every visitor without a cookie; `?rate=123%0A` split a log line. A
-Kubernetes ConfigMap written with a `|` block ends a value that way. Only the
-nginx lane can show such a check refusing, so it carries the cases.
+failed for every visitor without a cookie. A Kubernetes ConfigMap written
+with a `|` block ends a value that way, and the nginx lane carries such
+cases.
 
 **`COOKIE_TTL` defaults to twice the window in effect.** The constant was
 `2 * WINDOW_SIZE`, which follows the source window and not the environment's,
@@ -202,13 +202,10 @@ so `ANTIBOT_WINDOW_SIZE=86400` alone was reported as a lifetime below twice
 the window. `null` means twice the window the module runs with.
 
 **A configuration warning is written once per set, through the shared
-zone.** Under the njs engine the module's top-level code runs again for
-every request: under njs 0.8.2 a constant computed there held a new value on
-each request, on each worker and after a reload. Anything a request writes to
-a module variable is then gone before the next one reads it, so draining a
-list of warnings repeats them on every request, at `error`, which is nginx's
-default level; under QuickJS each new context repeats them
-([the gate](#the-gate)). The zone
+zone.** Each context runs the module's top-level code
+([the gate](#the-gate)), so draining a list of warnings held in a module
+variable repeated them in every new context, at `error`, which is nginx's
+default level. The zone
 records a digest of the warnings written. A flag recorded only that some
 warning had been written, and the zone outlives a reload, so a bad value a
 reload brought in was used silently until a stop and a start. With the
@@ -232,18 +229,8 @@ quote or a brace wrong in the page reached a browser rather than the build.
 template is `src/page.html`, 4.6 KB, and the solver goes in as a value, so
 the split scans the template and never the 23 KB page. Substituting into the
 assembled page would put its length, which is mostly the embedded solver,
-into the cost of serving one. node splits once; the njs engine runs the
-module for every request, so there the split runs per request, and QuickJS
-runs it once per context.
-
-**The template is split with `indexOf`, not a regular expression.** The njs
-engine runs the module's top-level code for every request that reaches it,
-and node,
-where the suites and `test/bench/cost.mjs` run, evaluates it once. With
-`PAGE_TEMPLATE.split(/(__ANTIBOT_[A-Z0-9_]+__)/)` at the top, `check()` cost
-8.7 ms a request under nginx 1.24.0 and njs 0.8.2, where node measured
-0.13 us; with the `indexOf` scan, which gives the same parts for the
-template, it costs 129 to 137 us (`test/bench/njs-cost.mjs`).
+into the cost of serving one. node splits once and QuickJS once per context
+([the gate](#the-gate)).
 
 **The tag is `v` and the version.** For version `0.1.0` in `package.json` the
 tag is `v0.1.0`.

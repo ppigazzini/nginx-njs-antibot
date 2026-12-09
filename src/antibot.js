@@ -72,15 +72,21 @@ function fail_config(message) {
     return true;
 }
 
-// The njs engine runs this file again for every request, so config_reported
-// is false again on the next request; QuickJS runs it once per context, so
-// each context reports once. The shared dictionary outlives the request and a
-// reload, and holds a digest of the warnings last written: a request whose
-// warnings have that digest skips them, and a reload that brings different
-// ones writes those once. A load with no warnings removes the digest, so a
-// later load that brings the same warnings back writes them again. Without
-// the zone every request under the njs engine and every context under
-// QuickJS writes them, because there is nowhere to record that one did.
+// The module runs on nginx.org's builds under QuickJS, which nginx.org
+// recommends over its deprecated njs engine. Under that engine it still
+// serves, and says so in the error log.
+if (engine_name().indexOf("njs ") === 0) {
+    fail_config("js_engine is njs, which this module does not support; " +
+                "set js_engine qjs");
+}
+
+// QuickJS runs this file once per context, so each context reports once. The
+// shared dictionary outlives the request and a reload, and holds a digest of
+// the warnings last written: a request whose warnings have that digest skips
+// them, and a reload that brings different ones writes those once. A load
+// with no warnings removes the digest, so a later load that brings the same
+// warnings back writes them again. Without the zone every context writes
+// them, because there is nowhere to record that one did.
 const CONFIG_WARNED_KEY = "config_warned";
 
 let config_reported = false;
@@ -137,9 +143,8 @@ function env_raw(name) {
 }
 
 // True when v is a string of min to max characters, none of them matched by
-// outside, a class written negated such as /[^0-9]/. njs compiles a RegExp
-// with PCRE2, where $ also matches before a final newline, so /^[0-9]+$/
-// takes "22\n" under nginx and refuses it under node, where the suites run.
+// outside, a class written negated such as /[^0-9]/. A negated class reads
+// every character, a final newline included, so the check needs no anchor.
 // Every value this module embeds, logs or compares is checked this way. The
 // one anchored pattern left, in address_key(), runs only on text this has
 // checked.
@@ -430,8 +435,7 @@ const POW_EXPECTED_WORK = Math.pow(2, POW_BITS_EFFECTIVE);
 
 const POW_MAX_ITERATIONS = POW_EXPECTED_WORK * POW_EFFORT_FACTOR;
 
-// A counter held in a module variable is gone before the next request under
-// the njs engine, and under QuickJS counts one context of one worker.
+// A counter held in a module variable counts one context of one worker.
 // Counting uses a shared dictionary, which outlives the request and is shared
 // across workers:
 //
@@ -574,8 +578,8 @@ function address_key(address) {
     if (address.indexOf(":") === -1) {
         return address;
     }
-    // Only hex digits, colons and dots reach the patterns below, so none of
-    // them can match before a final newline. A zone id is kept whole here.
+    // Only hex digits, colons and dots reach the patterns below. A zone id is
+    // kept whole here.
     if (!made_of(address, /[^0-9A-Fa-f:.]/, 1, Infinity)) {
         return address;
     }
@@ -628,10 +632,9 @@ function log_challenge(r, message) {
 // one line per call. Everything outside printable ASCII is encoded, so a
 // percent-encoded newline stays inside the line it belongs to.
 //
-// The njs engine holds a code point above U+FFFF as one character, and
-// QuickJS and node hold it as a surrogate pair. codePointAt() reads the whole
-// code point under each, which is written as its pair, and the second half is
-// skipped where charCodeAt() shows the string holds it apart.
+// QuickJS and node hold a code point above U+FFFF as a surrogate pair.
+// codePointAt() reads the whole code point, which is written as its pair, and
+// the second half is skipped.
 function log_field(text) {
     const s = clip(String(text));
     let out = "";
@@ -647,9 +650,7 @@ function log_field(text) {
             const v = c - 0x10000;
             out += "\\u" + (0xd800 + (v >> 10)).toString(16) +
                    "\\u" + (0xdc00 + (v & 0x3ff)).toString(16);
-            if (s.charCodeAt(i) !== c) {
-                i++;
-            }
+            i++;
         }
     }
     return out;
@@ -876,12 +877,10 @@ const WORKER_SOURCE_ESCAPED = JSON.stringify(WORKER_SOURCE).slice(1, -1);
 
 const PAGE_TEMPLATE = "";
 
-// The template split on its __ANTIBOT_*__ tokens, text and tokens
-// alternating, and joined with values per request. Substituting into the
-// assembled page would put its length, mostly the solver, into the cost of
-// serving it. The split scans with indexOf: the njs engine runs this file for
-// every request, and under njs 0.8.2 String.prototype.split with a regular
-// expression took about 10 ms of each one on the reference machine.
+// The template split on its __ANTIBOT_*__ tokens once per context, text and
+// tokens alternating, and joined with values per request. Substituting into
+// the assembled page would put its length, mostly the solver, into the cost
+// of serving it.
 const PAGE_PARTS = (function () {
     const parts = [];
     let text = 0;
