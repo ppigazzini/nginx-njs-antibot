@@ -315,6 +315,10 @@ no ecosystem for a gh extension, and the extension ships no action a `uses:`
 line could name. A failure would stop every push and pull request for a
 release none of them made.
 
+**zizmor runs the version `build.yml` names.** zizmor-action runs the latest
+zizmor unless given one, so a new audit would fail a push that changed no
+workflow.
+
 **zizmor fails the job and uploads nothing to code scanning.** Every other
 check in CI is a job that fails. In code scanning mode zizmor-action does not
 fail on a finding, and the upload needs `security-events: write` from both

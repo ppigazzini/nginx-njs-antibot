@@ -259,7 +259,7 @@ in `llms.txt` are the ones `docs/index.md` gives, set again in `mkdocs.yml`.
 
 `pyproject.toml` declares the `docs` group and nothing else, and `uv.lock`
 pins every package in it by hash. It takes a release once it is 7 days old,
-as Dependabot does, which proposes updates to the lock monthly.
+as Dependabot does, which proposes updates to the lock weekly.
 
 ## Continuous integration
 
@@ -316,10 +316,11 @@ uploads the built site as a Pages artifact and deploys it through the
 `github-pages` environment, with the token `deploy-pages` presents over OIDC;
 there is no `gh-pages` branch.
 
-The `workflows` job runs [zizmor](https://docs.zizmor.sh/audits/) over the
-workflows and `.github/dependabot.yml` and fails on any finding. It then runs
-`gh actions-lock --verify`, which fails when `.github/workflows/actions.lock`
-disagrees with a `uses:` line or a locked commit no longer verifies upstream.
+The `workflows` job runs [zizmor](https://docs.zizmor.sh/audits/), at the
+`version` its step names, over the workflows and `.github/dependabot.yml`, and
+fails on any finding. It then runs `gh actions-lock --verify --fail-on-warning`,
+which fails when `.github/workflows/actions.lock` disagrees with a `uses:`
+line, a locked commit no longer verifies upstream, or the tool warns.
 
 A `uses:` line names an exact tag, such as `actions/checkout@v7.0.1`.
 [`actions.lock`](https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles)
@@ -332,7 +333,9 @@ lockfile with it. Dependabot proposes an action release once it is 7 days old
 and regenerates the lockfile entry in the same pull request.
 
 `ACTIONS_LOCK_VERSION` in `build.yml` is the version of `gh actions-lock` the
-job installs, and Dependabot does not update it. The job writes a warning when
+job installs. Dependabot updates neither it nor the zizmor `version`; raise
+the zizmor version by hand, to a release of
+[zizmor](https://github.com/zizmorcore/zizmor/releases). The job writes a warning when
 a newer release has been out for the cooldown `dependabot.yml` sets; raise the
 version by hand and rerun `gh actions-lock`.
 

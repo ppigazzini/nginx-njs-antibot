@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: '26'
       - name: install clang-18 and lld-18
@@ -116,7 +116,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: '26'
       - uses: actions/download-artifact@v8.0.2
@@ -159,7 +159,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: '26'
       - uses: actions/download-artifact@v8.0.2
@@ -243,9 +243,9 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
-          version: 0.13.7
+          version: 0.13.13
           enable-cache: false
       - name: the site's toolchain, from uv.lock
         run: uv sync --locked --group docs
@@ -259,14 +259,17 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     env:
-      ACTIONS_LOCK_VERSION: v0.4.1
+      ACTIONS_LOCK_VERSION: v0.5.1
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      # Fails on any finding and prints the findings to the log.
-      - uses: zizmorcore/zizmor-action@v0.8.1
+      # Fails on any finding and prints the findings to the log. The zizmor
+      # version is pinned as the actions are; the action runs its latest
+      # unless told.
+      - uses: zizmorcore/zizmor-action@v0.9.2
         with:
+          version: 1.33.1
           advanced-security: false
       # The extension is a binary from an immutable release. verify-asset
       # checks it against the attestation GitHub signed for that release.
@@ -278,10 +281,10 @@ jobs:
             --repo github/gh-actions-lock
         env:
           GH_TOKEN: ${{ github.token }}
-      # Fails when the lockfile disagrees with a uses: line or a locked commit
-      # no longer verifies upstream.
+      # Fails when the lockfile disagrees with a uses: line, a locked commit
+      # no longer verifies upstream, or the tool warns.
       - name: the lockfile matches the workflows
-        run: gh actions-lock --verify
+        run: gh actions-lock --verify --fail-on-warning
         env:
           GH_TOKEN: ${{ github.token }}
       # Dependabot does not update a gh extension. This step warns when a
