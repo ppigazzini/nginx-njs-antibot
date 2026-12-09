@@ -12,16 +12,16 @@ env ANTIBOT_SECRET;
 env ANTIBOT_POW_BITS;
 ```
 
-An unset or empty variable is absent, not a value. Four of these settings
+An unset or empty variable is absent, not a value. Five of these settings
 must match on every host serving the site;
 [installation](installation.md) says which and why.
 
 A variable reaches the module from the environment the nginx master process
 started in. A reload keeps the values the master started with, so a new value
 takes a stop and a start; `test/nginx/check.sh` asserts it under each nginx
-and njs CI runs. The `env NAME=value;` form differs between versions: nginx 1.24.0 with
-njs 0.8.2 ignored it on a reload and on a start, and nginx 1.28.3 with njs
-0.9.4 applied it on a reload. Set values in the environment.
+and njs CI runs. The `env NAME=value;` form differs between versions: nginx
+1.24.0 with njs 0.8.2 ignored it on a reload and on a start, and nginx 1.28.3
+with njs 0.9.4 applied it on a reload. Set values in the environment.
 
 ## Contract
 
@@ -65,6 +65,7 @@ cookie is valid for its own slot and the one after it, so it lasts between
 | `SITE_NAME` | `ANTIBOT_SITE_NAME` | `""` | heading on the challenge page; empty means none |
 | `CHALLENGE_LOG_LEVEL` | `ANTIBOT_CHALLENGE_LOG_LEVEL` | `info` | level the challenge and report lines are written at: `off`, `info`, `warn` or `error` |
 | `REPORT_PATH` | `ANTIBOT_REPORT_PATH` | `/__antibot_report` | where the page sends its solve report; a path on the site's origin |
+| `TRANSLATION_PREFIX` | `ANTIBOT_TRANSLATION_PREFIX` | none | the translation prefixes under which nginx sees IPv4 clients, separated by commas, such as `2001:db8:64::/96`; [security model](security.md#identity) |
 | `POW_BITS_MAX` | source only | 32 | ceiling; `POW_BITS` is clamped to it |
 | `POW_EFFORT_FACTOR` | source only | 64 | work cap before a client gives up |
 | `IDENTITY_FIELD_MAX` | source only | 256 | characters of each identity component compared |

@@ -47,7 +47,21 @@ prefix `64:ff9b::/96` are reduced to the IPv4 address they carry. An address
 under the local-use translation prefix `64:ff9b:1::/48` or in Teredo's
 `2001::/32` is kept whole, because each holds one IPv4 client per address
 rather than one host per /64. An address that does not parse is kept whole,
-so no two addresses are folded together.
+so it shares a key with no other address.
+
+A site whose IPv4 visitors reach nginx through a translator into the
+operator's own prefix, as in SIIT-DC
+([RFC 7755](https://www.rfc-editor.org/rfc/rfc7755)), lists that prefix in
+`ANTIBOT_TRANSLATION_PREFIX`, exported to the workers with
+`env ANTIBOT_TRANSLATION_PREFIX;`. Unlisted, the prefix's addresses are keyed
+by their /64: under a /96 prefix every IPv4 visitor with the same User-Agent
+and Accept-Language shares one identity, and one solved cookie serves them
+all. Listed, an address under it is reduced to the IPv4 address it embeds,
+read where [RFC 6052](https://www.rfc-editor.org/rfc/rfc6052#section-2.2)
+places it for the prefix length: 32, 40, 48, 56, 64 or 96 bits. Under a
+prefix shorter than 96 bits the address also holds bits 64 to 71 and a
+suffix, and both are ignored, as RFC 6052 has a translator ignore the suffix.
+A list that does not parse is reported in the error log, and none is used.
 
 The key is those three fields joined by `|`, each cut to its first 256
 characters, because the whole identity is hashed on every request and an

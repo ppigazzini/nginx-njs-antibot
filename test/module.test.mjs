@@ -1095,6 +1095,135 @@ await section("a cookie is bound to its slot and its identity", async () => {
 
 /* docs/configuration.md and docs/installation.md ask for at least 32 characters. One fewer
    answers 500 on every request and says why; 32 serves the page. */
+/* An operator whose translator maps the IPv4 address space into its own
+   prefix, as SIIT-DC (RFC 7755) does, lists that prefix in
+   ANTIBOT_TRANSLATION_PREFIX. An address under it is the IPv4 client it
+   embeds, read where RFC 6052 places it for the prefix's length, so it gets
+   the challenge that client gets. Without the setting, every client of the
+   translator shares one /64. A refused list is reported and none is used. */
+await section("an address under a translation prefix is its IPv4 client", async () => {
+    const loaded = async (value, constant) => {
+        const saved = process.env.ANTIBOT_TRANSLATION_PREFIX;
+        if (value === null) delete process.env.ANTIBOT_TRANSLATION_PREFIX;
+        else process.env.ANTIBOT_TRANSLATION_PREFIX = value;
+        try {
+            return await variantWith(constant === undefined ? []
+                : [['TRANSLATION_PREFIX', JSON.stringify(constant)]]);
+        } finally {
+            if (saved === undefined) delete process.env.ANTIBOT_TRANSLATION_PREFIX;
+            else process.env.ANTIBOT_TRANSLATION_PREFIX = saved;
+        }
+    };
+    const served = (v, ip) => {
+        const r = makeR(null, ip);
+        const logged = [];
+        r.error = (m) => logged.push(m);
+        v.serve_challenge(r);
+        return { challenge: /var challenge="([0-9a-f]+)"/.exec(r.body)[1],
+                 logged: logged.join(' | ') };
+    };
+    const challengeFor = (v, ip) => served(v, ip).challenge;
+    /* Eight full groups from 16 bytes, uncompressed. */
+    const text = (bytes) => {
+        const groups = [];
+        for (let i = 0; i < 16; i += 2) groups.push(((bytes[i] << 8) | bytes[i + 1]).toString(16));
+        return groups.join(':');
+    };
+    /* The address a translator writes for an IPv4 address under a prefix of
+       the given length: the octets after the prefix, around byte 8, which
+       holds u, and the suffix after them. */
+    const embed = (prefix, length, v4, u = 0, suffix = 0) => {
+        const bytes = prefix.slice(0, length / 8);
+        const octets = v4.split('.').map(Number);
+        while (bytes.length < 16) {
+            if (bytes.length === 8) bytes.push(u);
+            else if (octets.length) bytes.push(octets.shift());
+            else bytes.push(suffix);
+        }
+        return text(bytes);
+    };
+    const BASE = [0x20, 0x01, 0x0d, 0xb8, 0x0a, 0x0b, 0x0c, 0x0d, 0, 0, 0, 0, 0, 0, 0, 0];
+    const prefixOf = (length) => text(BASE.slice(0, length / 8).concat(
+        new Array(16 - length / 8).fill(0))) + '/' + length;
+
+    /* Without the setting, the two addresses of D7 are one /64. */
+    const plain = await loaded(null);
+    check(challengeFor(plain, '2001:db8:64::c633:6409') === challengeFor(plain, '2001:db8:64::102:304'),
+          'without a translation prefix, one /64 was given two identities');
+
+    const siit = await loaded('2001:db8:64::/96');
+    const a = challengeFor(siit, '2001:db8:64::c633:6409');
+    check(a === challengeFor(siit, '198.51.100.9'),
+          '2001:db8:64::c633:6409 under 2001:db8:64::/96 is not 198.51.100.9');
+    check(a !== challengeFor(siit, '2001:db8:64::102:304'),
+          'two IPv4 clients under 2001:db8:64::/96 share an identity');
+    check(challengeFor(siit, '64:ff9b::c633:6409') === a,
+          'the well-known prefix is no longer reduced when a prefix is listed');
+    console.log('  2001:db8:64::/96: 2001:db8:64::c633:6409 is 198.51.100.9, ' +
+                '2001:db8:64::102:304 is another client');
+
+    /* Every length RFC 6052 allows, over IPv4 addresses from a fixed
+       generator. A nonzero u octet and suffix are ignored, as a translator
+       ignores them. One byte off the prefix's last is not under it. */
+    let seed = 0x2468ace;
+    const next = () => (seed = (seed * 1103515245 + 12345) >>> 0) >>> 24;
+    for (const length of [32, 40, 48, 56, 64, 96]) {
+        const v = await loaded(prefixOf(length));
+        let agreed = 0;
+        const keys = new Set();
+        for (let n = 0; n < 24; n++) {
+            const v4 = [next(), next(), next(), next() || 1].join('.');
+            const own = challengeFor(v, v4);
+            keys.add(own);
+            const exact = embed(BASE, length, v4);
+            const noisy = embed(BASE, length, v4, length < 96 ? 0xff : 0, length < 96 ? 0x5a : 0);
+            if (challengeFor(v, exact) === own && challengeFor(v, noisy) === own) agreed++;
+            else check(false, exact + ' under /' + length + ' is not ' + v4);
+        }
+        check(keys.size === 24, '/' + length + ': 24 IPv4 clients gave ' + keys.size + ' identities');
+        const off = BASE.slice();
+        off[length / 8 - 1] ^= 1;
+        const outside = embed(off, length, '198.51.100.9');
+        check(challengeFor(v, outside) !== challengeFor(v, '198.51.100.9'),
+              outside + ' is outside ' + prefixOf(length) + ' and was reduced');
+        console.log('  ' + prefixOf(length).padEnd(30) + ' ' + agreed + '/24 addresses are their IPv4 client');
+    }
+
+    /* Two prefixes, and the constant in the source when the environment
+       holds none. */
+    const two = await loaded('2001:db8:64::/96,2001:db8:a00::/40');
+    check(challengeFor(two, embed([0x20, 0x01, 0x0d, 0xb8, 0x0a], 40, '192.0.2.1')) ===
+          challengeFor(two, '192.0.2.1') &&
+          challengeFor(two, '2001:db8:64::c000:201') === challengeFor(two, '192.0.2.1'),
+          'a list of two prefixes did not reduce under both');
+    const constant = await loaded(null, '2001:db8:64::/96');
+    check(challengeFor(constant, '2001:db8:64::c633:6409') === challengeFor(constant, '198.51.100.9'),
+          'TRANSLATION_PREFIX in the source was not used');
+    console.log('  a list of two prefixes, and the constant in the source, apply');
+
+    const refused = [
+        ['2001:db8:64::/80', 'entry 1 is not an IPv6 prefix of 32, 40, 48, 56, 64 or 96 bits'],
+        ['2001:db8:64::/096', 'entry 1 is not an IPv6 prefix of 32, 40, 48, 56, 64 or 96 bits'],
+        ['2001:db8:64::1/96', 'entry 1 sets bits past its length'],
+        ['2001:db8:64:0:ff00::/96', 'entry 1 sets bits 64 to 71, which RFC 6052 reserves'],
+        ['2001:db8:64::/96,', 'entry 2 is not an IPv6 prefix of 32, 40, 48, 56, 64 or 96 bits'],
+        ['2001:db8:64::/96, 2001:db8:65::/96', 'entry 2 is not an IPv6 prefix of 32, 40, 48, 56, 64 or 96 bits'],
+        ['192.0.2.0/24', 'entry 1 is not an IPv6 prefix of 32, 40, 48, 56, 64 or 96 bits'],
+        ['2001:db8:64::/96\n', 'entry 1 is not an IPv6 prefix of 32, 40, 48, 56, 64 or 96 bits'],
+    ];
+    for (const [value, why] of refused) {
+        const v = await loaded(value);
+        const one = served(v, '2001:db8:64::c633:6409');
+        const want = 'ANTIBOT_TRANSLATION_PREFIX=' + value.replace(/\n/g, '\\x0a') +
+                     ' is not a list of translation prefixes: ' + why + ', using none';
+        check(one.logged.indexOf(want) !== -1,
+              JSON.stringify(value) + ' was not reported as "' + why + '": ' + one.logged);
+        check(one.challenge === challengeFor(v, '2001:db8:64::102:304'),
+              JSON.stringify(value) + ' was refused and still reduced an address');
+    }
+    console.log('  ' + refused.length + ' malformed lists are reported, and none is used');
+});
+
 await section("a secret shorter than 32 characters is refused", async () => {
     const saved = process.env.ANTIBOT_SECRET;
     try {
@@ -1619,7 +1748,7 @@ await section("a cookie is refused by a host configured differently", async () =
     const saved = {};
     const set = (env) => {
         for (const k of ['ANTIBOT_SECRET', 'ANTIBOT_POW_BITS', 'ANTIBOT_WINDOW_SIZE',
-                         'ANTIBOT_COOKIE_NAME']) {
+                         'ANTIBOT_COOKIE_NAME', 'ANTIBOT_TRANSLATION_PREFIX']) {
             if (!(k in saved)) saved[k] = process.env[k];
             if (env[k] === undefined) delete process.env[k];
             else process.env[k] = env[k];
@@ -1631,12 +1760,14 @@ await section("a cookie is refused by a host configured differently", async () =
         if (hex.slice(0, full) !== '0'.repeat(full)) return false;
         return rem ? (parseInt(hex[full], 16) >> (4 - rem)) === 0 : true;
     };
-    const ADDRESS = '203.0.113.81';
+    /* 203.0.113.81 under the translation prefix the hosts list. */
+    const ADDRESS = '2001:db8:64::cb00:7151';
     const BASE = {
         ANTIBOT_SECRET: 'a'.repeat(64),
         ANTIBOT_POW_BITS: '10',
         ANTIBOT_WINDOW_SIZE: '21600',
-        ANTIBOT_COOKIE_NAME: '__Host-antibot-ac'
+        ANTIBOT_COOKIE_NAME: '__Host-antibot-ac',
+        ANTIBOT_TRANSLATION_PREFIX: '2001:db8:64::/96'
     };
     try {
         set(BASE);
@@ -1659,7 +1790,8 @@ await section("a cookie is refused by a host configured differently", async () =
         for (const [setting, value] of [['ANTIBOT_SECRET', 'b'.repeat(64)],
                                         ['ANTIBOT_POW_BITS', '24'],
                                         ['ANTIBOT_WINDOW_SIZE', '3600'],
-                                        ['ANTIBOT_COOKIE_NAME', '__Host-other']]) {
+                                        ['ANTIBOT_COOKIE_NAME', '__Host-other'],
+                                        ['ANTIBOT_TRANSLATION_PREFIX', '2001:db8:65::/96']]) {
             set({ ...BASE, [setting]: value });
             const other = await variantWith([]);
             const r = makeR(cookie, ADDRESS);
@@ -1667,7 +1799,7 @@ await section("a cookie is refused by a host configured differently", async () =
             check(r.code === 401, 'a host differing only in ' + setting +
                   ' answered ' + r.code + ', so the mismatch went unnoticed');
         }
-        console.log('  host settings: a cookie is refused when any of the four differs');
+        console.log('  host settings: a cookie is refused when any of the five differs');
     } finally {
         for (const k of Object.keys(saved)) {
             if (saved[k] === undefined) delete process.env[k];

@@ -23,10 +23,11 @@
   [configuration](configuration.md) lists them and says what a reload and
   the `env NAME=value;` form do to them.
 - Every host serving the site needs the same `ANTIBOT_SECRET`,
-  `ANTIBOT_WINDOW_SIZE`, `ANTIBOT_COOKIE_NAME` and `ANTIBOT_POW_BITS`. A
-  cookie is solved against one host and presented to the next, and those four
-  decide whether it is accepted: the first three change the challenge or the
-  name it is stored under, and the fourth changes how much work it takes. A
+  `ANTIBOT_WINDOW_SIZE`, `ANTIBOT_COOKIE_NAME`, `ANTIBOT_TRANSLATION_PREFIX`
+  and `ANTIBOT_POW_BITS`. A cookie is solved against one host and presented
+  to the next, and those five decide whether it is accepted: the first four
+  change the challenge or the name it is stored under, and the fifth changes
+  how much work it takes. A
   host that differs in any of them answers 401 and serves the challenge again,
   so a visitor whose requests reach both solves again on a request that
   reaches the one that disagrees, and the page stops after two solves within

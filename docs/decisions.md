@@ -32,6 +32,13 @@ reaching the site over IPv4 and through the translator keeps one identity.
 The local-use prefix embeds the address where the operator's prefix length
 puts it, which the module cannot know, so it and Teredo are kept whole.
 
+**A translation prefix is listed by the operator, not detected.** An address
+under an operator's network-specific prefix looks like any other IPv6
+address, and RFC 7050 and RFC 8781 discover a prefix for a client, not for
+the server the translator serves. The list takes every prefix length RFC 6052
+allows, not only /96, because RFC 8215 lets an operator carve a prefix of any
+of those lengths out of `64:ff9b:1::/48`.
+
 ## The cookie
 
 **A cookie is accepted for its own slot and the one after it.** That is what

@@ -188,8 +188,9 @@ function first_valid(candidates, broken) {
         }
         const why = broken(candidates[i][1]);
         if (why === null) {
+            const used = candidates[i][1] === "" ? "none" : candidates[i][1];
             for (let j = 0; j < rejected.length; j++) {
-                fail_config(rejected[j] + ", using " + candidates[i][1]);
+                fail_config(rejected[j] + ", using " + used);
             }
             return candidates[i][1];
         }
@@ -242,6 +243,14 @@ const CHALLENGE_LOG_LEVELS = ["off", "info", "warn", "error"];
 // serves it from a location gated by check() that calls report().
 const REPORT_PATH = "/__antibot_report";
 
+// The translation prefixes under which nginx sees IPv4 clients, when a
+// translator in front of it maps the IPv4 address space into the operator's
+// own prefix, as SIIT-DC (RFC 7755) does. Separated by commas, each an IPv6
+// prefix of 32, 40, 48, 56, 64 or 96 bits (RFC 6052), such as
+// "2001:db8:64::/96". An address under one is reduced to the IPv4 address it
+// embeds. Empty lists none; 64:ff9b::/96 is reduced either way.
+const TRANSLATION_PREFIX = "";
+
 // How many cookies sent under COOKIE_NAME are verified. A browser sends one:
 // the __Host- prefix forces Path=/, so a host cannot hold two. Trying every
 // one would let a request choose how many hashes the server performs.
@@ -254,7 +263,8 @@ const BUILTIN = {
     WINDOW_SIZE: 6 * 60 * 60,
     POW_BITS: 22,
     CHALLENGE_LOG_LEVEL: "info",
-    REPORT_PATH: "/__antibot_report"
+    REPORT_PATH: "/__antibot_report",
+    TRANSLATION_PREFIX: ""
 };
 
 const POW_BITS_EFFECTIVE = (function () {
@@ -310,6 +320,65 @@ const COOKIE_NAME_EFFECTIVE = (function () {
 })();
 
 const SITE_NAME_EFFECTIVE = env_string("SITE_NAME", SITE_NAME);
+
+// The prefix lengths RFC 6052 allows for an address that embeds an IPv4
+// address.
+const TRANSLATION_PREFIX_LENGTHS = [32, 40, 48, 56, 64, 96];
+
+// The bytes each prefix of a list fixes, or a string naming the rule the list
+// breaks. The string names an entry by its position, because the label that
+// precedes it in a warning already carries the value, encoded.
+function parse_translation_prefixes(list) {
+    const prefixes = [];
+    if (list === "") {
+        return prefixes;
+    }
+    const entries = list.split(",");
+    for (let e = 0; e < entries.length; e++) {
+        const entry = entries[e];
+        const parts = entry.split("/");
+        const groups = made_of(entry, /[^0-9A-Fa-f:\/]/, 1, 42) && parts.length === 2
+            ? expand_ipv6(parts[0]) : null;
+        const length = groups !== null && made_of(parts[1], /[^0-9]/, 2, 2)
+            ? Number(parts[1]) : 0;
+        if (TRANSLATION_PREFIX_LENGTHS.indexOf(length) === -1) {
+            return "entry " + (e + 1) + " is not an IPv6 prefix of 32, 40, 48, " +
+                   "56, 64 or 96 bits";
+        }
+        const bytes = ipv6_bytes(groups);
+        const fixed = length / 8;
+        for (let i = fixed; i < 16; i++) {
+            if (bytes[i] !== 0) {
+                return "entry " + (e + 1) + " sets bits past its length";
+            }
+        }
+        if (bytes[8] !== 0) {
+            return "entry " + (e + 1) + " sets bits 64 to 71, which RFC 6052 reserves";
+        }
+        prefixes.push(bytes.slice(0, fixed));
+    }
+    return prefixes;
+}
+
+const TRANSLATION_PREFIX_EFFECTIVE = (function () {
+    const raw = env_raw("TRANSLATION_PREFIX");
+    return first_valid(
+        [raw === null ? null : ["ANTIBOT_TRANSLATION_PREFIX=" + raw, raw],
+         ["TRANSLATION_PREFIX=" + TRANSLATION_PREFIX, TRANSLATION_PREFIX],
+         ["", BUILTIN.TRANSLATION_PREFIX]],
+        function (list) {
+            if (typeof list !== "string") {
+                return "is not a string";
+            }
+            const parsed = parse_translation_prefixes(list);
+            return typeof parsed === "string"
+                ? "is not a list of translation prefixes: " + parsed : null;
+        });
+})();
+
+// The well-known prefix, then the operator's, each as the bytes it fixes.
+const TRANSLATION_PREFIXES = parse_translation_prefixes("64:ff9b::/96")
+    .concat(parse_translation_prefixes(TRANSLATION_PREFIX_EFFECTIVE));
 
 // A lifetime below twice the window has the browser drop the cookie while the
 // module would still take it, which challenges the visitor again for no gain.
@@ -445,25 +514,61 @@ function expand_ipv6(address) {
     return all;
 }
 
+// The 16 bytes of the groups expand_ipv6() returns.
+function ipv6_bytes(groups) {
+    const bytes = [];
+    for (let i = 0; i < 8; i++) {
+        const group = parseInt(groups[i], 16);
+        bytes.push(group >> 8, group & 255);
+    }
+    return bytes;
+}
+
+// The IPv4 address an address under a translation prefix embeds, or null for
+// an address under none. RFC 6052 places it right after the prefix, skipping
+// bits 64 to 71, and has a translator ignore the bits after it.
+function embedded_ipv4(groups) {
+    const bytes = ipv6_bytes(groups);
+    for (let p = 0; p < TRANSLATION_PREFIXES.length; p++) {
+        const prefix = TRANSLATION_PREFIXES[p];
+        let i = 0;
+        while (i < prefix.length && bytes[i] === prefix[i]) {
+            i++;
+        }
+        if (i === prefix.length) {
+            const octets = [];
+            for (; octets.length < 4; i++) {
+                if (i !== 8) {
+                    octets.push(bytes[i]);
+                }
+            }
+            return octets.join(".");
+        }
+    }
+    return null;
+}
+
 // The address reduced to what identifies a client: an IPv4 address as given,
-// an IPv6 address as its /64, and an IPv4-mapped address as the IPv4 it
-// carries. An address that does not parse is kept whole.
+// an IPv6 address as its /64, and an address that carries one IPv4 client as
+// that IPv4 address. An address that does not parse is kept whole.
 //
-// Three IPv6 ranges hold one IPv4 client per address rather than one host per
+// These IPv6 ranges hold one IPv4 client per address rather than one host per
 // /64, so the /64 would put many clients in one identity:
 //
+// - ::ffff:0:0/96, IPv4-mapped, written with the IPv4 address dotted;
 // - 64:ff9b::/96, the well-known prefix of IPv4/IPv6 translation (RFC 6052),
-//   carries the client's IPv4 address in its last 32 bits and is reduced to
-//   it, as an IPv4-mapped address is;
+//   and each prefix TRANSLATION_PREFIX lists, which carry the client's IPv4
+//   address where RFC 6052 places it for the prefix's length; each is reduced
+//   to it;
 // - 64:ff9b:1::/48, the local-use translation prefix (RFC 8215), embeds the
-//   IPv4 address at a position the operator's prefix length decides, so it is
-//   kept whole;
+//   IPv4 address at a position the operator's prefix length decides, so an
+//   address under it that no listed prefix covers is kept whole;
 // - 2001::/32, Teredo (RFC 4380), carries its server's IPv4 address in bits 32
 //   to 63, so every client of one server shares a /64, and it is kept whole.
 //
-// Two different addresses must never produce the same key. Folding an
-// unparsed address to a constant would put every such client in one bucket,
-// where one solved cookie serves all of them.
+// An address that does not parse shares its key with no other address.
+// Folding such addresses to a constant would put every such client in one
+// bucket, where one solved cookie serves all of them.
 function address_key(address) {
     if (address.indexOf(":") === -1) {
         return address;
@@ -489,16 +594,12 @@ function address_key(address) {
     if (!groups) {
         return address;
     }
-    if (groups[0] === "64" && groups[1] === "ff9b") {
-        if (groups[2] === "0" && groups[3] === "0" && groups[4] === "0" &&
-            groups[5] === "0") {
-            const high = parseInt(groups[6], 16);
-            const low = parseInt(groups[7], 16);
-            return (high >> 8) + "." + (high & 255) + "." + (low >> 8) + "." + (low & 255);
-        }
-        if (groups[2] === "1") {
-            return groups.join(":");
-        }
+    const embedded = embedded_ipv4(groups);
+    if (embedded !== null) {
+        return embedded;
+    }
+    if (groups[0] === "64" && groups[1] === "ff9b" && groups[2] === "1") {
+        return groups.join(":");
     }
     if (groups[0] === "2001" && groups[1] === "0") {
         return groups.join(":");

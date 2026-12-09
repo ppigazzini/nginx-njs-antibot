@@ -149,7 +149,9 @@ NJS_ENGINE=qjs ./test/nginx/check.sh   # js_engine qjs; njs by default
 Serves `examples/nginx.conf.example` under a real nginx with two workers and
 drives the module through njs, which is the only place it runs outside node.
 `NJS_ENGINE` writes `js_engine` into the config, and the lane fails unless
-`/__antibot_status` names that engine, or `njs` when it is unset.
+`/__antibot_status` names that engine, or `njs` when it is unset. An
+`X-Real-IP` header from the lane's own host sets the client address, through
+`set_real_ip_from` and `real_ip_header`.
 
 `test/nginx/nginx-org.sh` unpacks nginx and the njs module from nginx.org's
 packages for the running Ubuntu release, without installing them, after

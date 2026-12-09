@@ -98,8 +98,15 @@ echo "  module: $module_so"
 nginx -v 2>&1 | sed 's/^/  /'
 dpkg-query -W libnginx-mod-http-js 2>/dev/null | sed 's/^/  /' || true
 
+# A worker sees only the variables an env directive names, and the example
+# names no ANTIBOT_TRANSLATION_PREFIX, so the lane's copy adds it.
+env_sed=()
+grep -q '^env ANTIBOT_TRANSLATION_PREFIX;' examples/nginx.conf.example \
+    || env_sed=(-e "/^env ANTIBOT_REPORT_PATH;/a env ANTIBOT_TRANSLATION_PREFIX;")
+
 # Two workers, so a counter or a once-only warning that held per worker
-# rather than in the shared zone would show.
+# rather than in the shared zone would show. X-Real-IP from this host sets the
+# client address, so a check can send one from any address.
 sed -e "s|^load_module .*|load_module $module_so;|" \
     -e "/^load_module/a error_log $TMP/logs/error.log info;" \
     -e "/^load_module/a worker_processes 2;" \
@@ -112,7 +119,10 @@ sed -e "s|^load_module .*|load_module $module_so;|" \
     -e "/^http {/a \\    uwsgi_temp_path       $TMP/uwsgi;" \
     -e "/^http {/a \\    scgi_temp_path        $TMP/scgi;" \
     "${engine_sed[@]}" \
+    "${env_sed[@]}" \
     -e "s|listen              443 ssl;|listen              $PORT ssl;|" \
+    -e "s|# set_real_ip_from 10.0.0.0/8;|set_real_ip_from 127.0.0.1;|" \
+    -e "s|# real_ip_header   X-Forwarded-For;|real_ip_header   X-Real-IP;|" \
     -e "s|/etc/letsencrypt/live/SERVER_NAME/fullchain.pem|$TMP/localhost.crt|" \
     -e "s|/etc/letsencrypt/live/SERVER_NAME/privkey.pem|$TMP/localhost.key|" \
     -e "s|/etc/nginx/njs/|$TMP/njs/|" \
@@ -210,6 +220,29 @@ grep -q ',bits=8;' <<<"$page" \
 grep -q '<h1>CI &amp; Co</h1>' <<<"$page" \
     || { echo "$page" | grep -o '<h1>.*</h1>' | head -1; fail "ANTIBOT_SITE_NAME did not reach the page escaped"; }
 ok "bits=8 and the escaped site name came from the environment"
+stop_nginx
+start_nginx
+
+echo "== a translation prefix =="
+
+# An operator whose translator maps the IPv4 address space into its own prefix
+# lists it, and an address under it is the IPv4 client it embeds. Without the
+# setting, both addresses below are one /64.
+challenge_from() {
+    curl -ks -H "X-Real-IP: $1" "$URL/" | grep -o 'var challenge="[0-9a-f]*"'
+}
+one=$(challenge_from 2001:db8:64::c633:6409)
+[ -n "$one" ] || fail "no challenge served to an address from X-Real-IP"
+[ "$one" = "$(challenge_from 2001:db8:64::102:304)" ] \
+    || fail "without a translation prefix, one /64 was given two identities"
+stop_nginx
+start_nginx ANTIBOT_TRANSLATION_PREFIX=2001:db8:64::/96
+one=$(challenge_from 2001:db8:64::c633:6409)
+[ "$one" = "$(challenge_from 198.51.100.9)" ] \
+    || fail "2001:db8:64::c633:6409 under 2001:db8:64::/96 is not 198.51.100.9"
+[ "$one" != "$(challenge_from 2001:db8:64::102:304)" ] \
+    || fail "two IPv4 clients under 2001:db8:64::/96 share an identity"
+ok "an address under ANTIBOT_TRANSLATION_PREFIX is the IPv4 client it embeds"
 stop_nginx
 start_nginx
 
@@ -440,7 +473,7 @@ echo "== a value ending in a newline =="
 stop_nginx
 : > "$TMP/logs/error.log"
 start_nginx ANTIBOT_COOKIE_NAME=$'__Host-nl\n' ANTIBOT_REPORT_PATH=$'/nl\n' \
-    ANTIBOT_POW_BITS=$'22\nantibot: forged'
+    ANTIBOT_TRANSLATION_PREFIX=$'2001:db8:64::/96\n' ANTIBOT_POW_BITS=$'22\nantibot: forged'
 curl -ks "$URL/" > "$TMP/nl.html"
 sed -n '/^<script>$/,/^<\/script>$/p' "$TMP/nl.html" | sed '1d;$d' > "$TMP/nl.js"
 [ -s "$TMP/nl.js" ] || fail "no inline script found in the page"
@@ -448,11 +481,12 @@ node --check "$TMP/nl.js" || fail "a setting ending in a newline broke the page 
 if grep -q '__Host-nl\|"/nl' "$TMP/nl.html"; then
     fail "a setting ending in a newline reached the page"
 fi
-for setting in ANTIBOT_COOKIE_NAME=__Host-nl ANTIBOT_REPORT_PATH=/nl; do
+for setting in ANTIBOT_COOKIE_NAME=__Host-nl ANTIBOT_REPORT_PATH=/nl \
+               ANTIBOT_TRANSLATION_PREFIX=2001:db8:64::/96; do
     grep -qF "$setting\\x0a is not" "$TMP/logs/error.log" \
         || fail "$setting followed by a newline was not reported encoded"
 done
-ok "a cookie name and a report path ending in a newline fell back and were reported"
+ok "a cookie name, a report path and a translation prefix ending in a newline fell back and were reported"
 
 # A rejected value is encoded like a URI, so a newline inside it cannot start
 # a line that reads as the module's.
