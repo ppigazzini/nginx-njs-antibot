@@ -49,18 +49,26 @@ jobs:
           "$CLANG" --version | head -1
           dpkg-query -W clang-22 lld-22
           node --version
-          got=$(dpkg-query -W -f '${Version}' clang-22)
-          if [ "$got" != "$CLANG_PACKAGE" ]; then
-            echo "clang-22 is $got and the build pins $CLANG_PACKAGE: rebuild," \
+          # lld links the wasm, so it is held to the same release.
+          for pkg in clang-22 lld-22; do
+            got=$(dpkg-query -W -f '${Version}' "$pkg")
+            [ "$got" = "$CLANG_PACKAGE" ] && continue
+            echo "$pkg is $got and the build pins $CLANG_PACKAGE: rebuild," \
                  "re-measure the rates in docs/ and raise CLANG_PACKAGE"
             exit 1
-          fi
+          done
       # Split so the job metadata names the stage that failed, without
       # needing the log.
       - name: compile and assemble
-        run: ./build.sh --no-test
-      - name: no compiler warnings
-        run: ./build.sh --strict --no-test
+        run: |
+          ./build.sh --no-test
+          sha256sum dist/pow_solver.wasm dist/antibot.js > "$RUNNER_TEMP/first-build.sha256"
+      # The second build gives the same bytes, or a release could not be
+      # checked by rebuilding it.
+      - name: no compiler warnings, and the same bytes again
+        run: |
+          ./build.sh --strict --no-test
+          sha256sum -c "$RUNNER_TEMP/first-build.sha256"
       - name: the documents name a way to get the module that exists
         run: |
           # dist/ is not committed, so both documents must name the build.
@@ -88,6 +96,12 @@ jobs:
         run: node test/solver.test.mjs
       - name: module suite
         run: node test/module.test.mjs
+      # Every test reads the window from status(), so the suite holds under
+      # any; this runs it under one other than the default.
+      - name: module suite, one-hour window
+        run: node test/module.test.mjs
+        env:
+          ANTIBOT_WINDOW_SIZE: '3600'
       - name: module input fuzzing
         run: node test/module-fuzz.mjs dist/antibot.js 100000 $RANDOM
       - name: release guards

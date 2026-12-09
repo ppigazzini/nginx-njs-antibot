@@ -101,6 +101,7 @@ const WINDOW = (() => {
     mod.status(r);
     return Number(/^window (\d+)$/m.exec(r.body)[1]);
 })();
+console.log('the module runs with a window of ' + WINDOW + ' seconds');
 
 /* Reads one value out of a challenge page: the one built at load through
    fromPage, or one a variant served, through fromBody. A pattern that stops

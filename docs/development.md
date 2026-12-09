@@ -324,13 +324,15 @@ The `mutants` job runs `test/mutants.mjs` against the artifact the `build` job
 uploaded. It is separate because it runs a suite per mutation.
 
 The `build` job runs with `clang-22` and `CLANG_MAJOR=22`, and fails unless
-the `clang-22` package is the version in `CLANG_PACKAGE`, 1:22.1.2-1ubuntu1,
-so an archive update stops the build rather than shipping another
-`solve()`. It compiles
-the solver, assembles the module, repeats the build with warnings as errors,
-runs the three suites and `npm test`, records the SHA-256 of what it built as
-an output of `build.yml`, and uploads the artifact the other jobs take. The
-`sanitize` job runs `test/native/check.sh`.
+the `clang-22` and `lld-22` packages are the version in `CLANG_PACKAGE`,
+1:22.1.2-1ubuntu1, so an archive update stops the build rather than
+shipping another `solve()`. It compiles the solver, assembles the module,
+repeats the build with warnings as errors and fails unless it gives the same
+bytes, runs the three suites, the module suite again under a one-hour
+window, and `npm test`, records the SHA-256 of what it built as an output of
+`build.yml`, and uploads the artifact the other jobs take. The `sanitize`
+job runs `test/native/check.sh` and uploads the input of a libFuzzer
+failure.
 
 The `docs` job builds [the site](#the-site) with `--strict` on every push,
 and not in a release, so a broken link fails before `docs.yml` publishes it
