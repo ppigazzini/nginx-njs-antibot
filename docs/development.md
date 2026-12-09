@@ -169,8 +169,8 @@ NJS_ENGINE=qjs ./test/nginx/check.sh
 The config, certificate and module go under a temporary prefix that is
 removed on exit, so it needs no privilege and touches nothing outside it. It
 asserts the gate, the status and headers, the documented policy, a setting
-arriving from the environment, the error log, the URI it names and a URI
-above U+FFFF, the accept path, the solve report, cookie handling as nginx
+arriving from the environment, the error log, the URI it names, a raw byte in
+the request line, which it writes encoded, and a URI above U+FFFF, the accept path, the solve report, cookie handling as nginx
 merges it, the routes, the counters, that a reload keeps both the secret and
 the counters, that a reload onto a bad source constant writes its warning
 once and a reload back onto it after a clean one writes it again, that a

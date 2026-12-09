@@ -9,9 +9,11 @@
  * profile is removed: a browser still exiting writes into the profile, and
  * removing it then fails.
  *
- * Every call rejects rather than waits when the connection closes, errors or
- * outlives CALL_TIMEOUT_MS, so a crashed browser fails the harness with a
- * reason instead of holding it until the job times out.
+ * launch() rejects when the browser exits or prints no DevTools endpoint
+ * within START_TIMEOUT_MS, and every call rejects rather than waits when the
+ * connection closes, errors or outlives CALL_TIMEOUT_MS, so a browser that
+ * hangs or crashes fails the harness with a reason instead of holding it
+ * until the job times out.
  */
 
 import fs from 'node:fs';
@@ -20,6 +22,8 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 
 const CALL_TIMEOUT_MS = 600000;
+/* A browser that neither prints its endpoint nor exits is killed after this. */
+const START_TIMEOUT_MS = 60000;
 
 export async function launch(binary, flags = []) {
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'antibot-chromium-'));
@@ -29,15 +33,31 @@ export async function launch(binary, flags = []) {
                           { stdio: ['ignore', 'ignore', 'pipe'] });
     const endpoint = await new Promise((resolve, reject) => {
         let seen = '';
+        const timer = setTimeout(() => {
+            browser.kill('SIGKILL');
+            reject(new Error(binary + ' printed no DevTools endpoint within ' +
+                             START_TIMEOUT_MS + ' ms: ' + seen.slice(0, 400)));
+        }, START_TIMEOUT_MS);
         browser.stderr.on('data', (chunk) => {
             seen += chunk;
             /* The line ends the address, so one cut at a chunk boundary is
                not taken. */
             const m = /DevTools listening on (ws:\/\/\S+)\r?\n/.exec(seen);
-            if (m) resolve(m[1]);
+            if (m) {
+                clearTimeout(timer);
+                resolve(m[1]);
+            }
         });
-        browser.on('exit', (code) => reject(new Error(binary + ' exited with ' + code +
-                                                      ': ' + seen.slice(0, 400))));
+        browser.on('exit', (code) => {
+            clearTimeout(timer);
+            reject(new Error(binary + ' exited with ' + code + ': ' + seen.slice(0, 400)));
+        });
+    }).catch(async (err) => {
+        if (browser.exitCode === null && browser.signalCode === null) {
+            await new Promise((resolve) => browser.once('exit', resolve));
+        }
+        fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+        throw err;
     });
     const ws = new WebSocket(endpoint);
     let id = 0;

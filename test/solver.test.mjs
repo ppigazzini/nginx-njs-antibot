@@ -345,7 +345,7 @@ if (byName['wasm SIMD'] && byName['pure JS']) {
    ratio. Its microarchitecture does not: CI measured 1.73 to 2.64 over 32
    runs of the clang 18 build, and 1.20 on a runner type where the JS solver
    ran at 8.14M hashes/sec against the usual 5.76M. The same source built at
-   -O0 measures 0.15. The floor is a SIMD solver no faster than the fallback;
+   -O0 measures 0.15. A SIMD solver no faster than the fallback fails;
    a loss of a few percent is not this check's to catch, and build.sh pins the
    compiler for that. */
 const SIMD_LEAD_FLOOR = 1.0;
@@ -358,8 +358,8 @@ await section('the SIMD solver keeps its lead over the JS fallback', () => {
     const lead = rates['wasm SIMD'] / rates['pure JS'];
     console.log("SIMD is " + lead.toFixed(2) + "x the JS fallback (" +
                 Math.log2(lead).toFixed(1) + " bits), floor " + SIMD_LEAD_FLOOR + "x");
-    if (lead < SIMD_LEAD_FLOOR) {
-        fail('SIMD is ' + lead.toFixed(2) + 'x the JS fallback, below the floor of ' +
+    if (lead <= SIMD_LEAD_FLOOR) {
+        fail('SIMD is ' + lead.toFixed(2) + 'x the JS fallback, not above the floor of ' +
              SIMD_LEAD_FLOOR + 'x');
     }
 });

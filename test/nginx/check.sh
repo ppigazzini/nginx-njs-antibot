@@ -267,6 +267,31 @@ if grep -q 'uri=/__antibot_challenge' "$TMP/logs/error.log"; then
 fi
 ok "$count challenge lines, none forged, each naming the requested URI"
 
+# curl percent-encodes a byte outside ASCII, and nginx passes a %0A through
+# as three characters, so neither request above puts a raw byte in front of
+# log_field(). This one sends the request line by hand. nginx refuses a
+# control character in it, and passes the two bytes of U+00E9 as they are.
+node -e '
+const tls = require("node:tls");
+const s = tls.connect({ host: "127.0.0.1", port: Number(process.argv[1]),
+                        servername: "localhost", rejectUnauthorized: false }, () => {
+    s.end(Buffer.concat([Buffer.from("GET /b/"), Buffer.from([0xc3, 0xa9]),
+        Buffer.from(" HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")]));
+});
+s.on("data", () => {});
+s.on("error", (e) => { console.error(e.message); process.exit(1); });
+' "$PORT" || fail "the request with a raw byte was not sent"
+line=$(grep -a -o 'antibot: challenge served to [^,]* uri=/b/[^,]*' "$TMP/logs/error.log" | tail -1 || true)
+[ -n "$line" ] || fail "no challenge line for the request with a raw byte"
+if printf '%s' "$line" | LC_ALL=C grep -q '[^ -~]'; then
+    fail "the challenge line carries a byte outside printable ASCII: $line"
+fi
+case $line in
+    *'uri=/b/\x'*|*'uri=/b/\u'*) ;;
+    *) fail "the challenge line does not encode the raw byte: $line" ;;
+esac
+ok "a raw byte in the URI reaches the log encoded: ${line##* }"
+
 # njs 1.0.2 gives the module U+1F600 as a character, which the njs engine
 # holds as one and QuickJS as two; both log the pair. njs 0.8.2 gives it the
 # four bytes of its UTF-8, each logged as \xNN. curl percent-encodes a byte

@@ -1442,8 +1442,20 @@ await section("the cookie collector matches the one it replaced", async () => {
 });
 
 /* A single timing run swings by tens of percent, which a ratio amplifies.
-   Every cost below is the median of three. */
+   Measured one after the other, the first size also takes the warm-up and
+   any collection, and CI read 0.45x on a bound of 2. The two sizes are
+   measured in alternation, five times each, and each cost is the median of
+   its five. */
 const median3 = (f) => [f(), f(), f()].sort((a, b) => a - b)[1];
+const growthOf = (cost, small, large) => {
+    const a = [], b = [];
+    for (let i = 0; i < 5; i++) {
+        a.push(cost(small));
+        b.push(cost(large));
+    }
+    const median = (v) => v.slice().sort((x, y) => x - y)[2];
+    return { small: median(a), large: median(b), growth: median(b) / median(a) };
+};
 
 /* The identity is attacker-controlled and hashed on every request, so its
    cost must not track header size, for either header it is built from.
@@ -1467,14 +1479,13 @@ await section("hashing does not track header size", async () => {
             return Number(process.hrtime.bigint() - t) / 1000 / N;
         };
         const withCookie = COOKIE_NAME + '=' + slot + '.123456789';
-        const hashing = (header, value) =>
-            median3(() => timeWith(header, value, withCookie) - timeWith(header, value, null));
 
         let ran = 0;
         for (const header of ['User-Agent', 'Accept-Language']) {
-            const big = hashing(header, 'M'.repeat(8192));
-            const bigger = hashing(header, 'M'.repeat(65536));
-            const growth = bigger / big;
+            const hashing = (value) =>
+                timeWith(header, value, withCookie) - timeWith(header, value, null);
+            const { small: big, large: bigger, growth } =
+                growthOf(hashing, 'M'.repeat(8192), 'M'.repeat(65536));
             check(growth < 2, 'hashing a 64 KB ' + header + ' costs ' + growth.toFixed(2) +
                              'x an 8 KB one; the identity is not being clipped');
             ran++;
@@ -1508,9 +1519,7 @@ await section("the request cost does not track address size", async () => {
            count, so this is the shape whose cost tracks its length. */
         const v6 = (groups) => '2001:db8:' + '0:'.repeat(groups) + '1';
         const short = median3(() => cost('203.0.113.9'));
-        const big = median3(() => cost(v6(4096)));
-        const bigger = median3(() => cost(v6(4096 * 8)));
-        const growth = bigger / big;
+        const { small: big, large: bigger, growth } = growthOf(cost, v6(4096), v6(4096 * 8));
         check(growth < 2, 'an address 8x longer costs ' + growth.toFixed(2) +
                           'x as much; it is not being clipped before parsing');
         console.log('  request cost: short ' + short.toFixed(1) +
@@ -1534,9 +1543,7 @@ await section("the request cost does not track cookie count", async () => {
         };
         const many = (n) => Array.from({ length: n },
             (_, i) => COOKIE_NAME + '=' + slot + '.' + i).join('; ');
-        const full = median3(() => cost(many(273)));
-        const over = median3(() => cost(many(273 * 8)));
-        const growth = over / full;
+        const { small: full, large: over, growth } = growthOf(cost, many(273), many(273 * 8));
         check(growth < 2, 'a header with 8x the cookies costs ' + growth.toFixed(2) +
                           'x as much; collection is not stopping at the cap');
         console.log('  cookie cost: 273 cookies ' + full.toFixed(1) +
@@ -1567,9 +1574,8 @@ await section("the challenge cost does not track URI size", async () => {
         mod.serve_challenge(logged);
         check(logged.logged.length === 1, 'serve_challenge wrote ' + logged.logged.length +
               ' lines for one request, so the URI was not measured');
-        const big = median3(() => cost('/' + 'M'.repeat(8191)));
-        const bigger = median3(() => cost('/' + 'M'.repeat(65535)));
-        const growth = bigger / big;
+        const { small: big, large: bigger, growth } =
+            growthOf(cost, '/' + 'M'.repeat(8191), '/' + 'M'.repeat(65535));
         check(growth < 2, 'a 64 KB URI costs ' + growth.toFixed(2) +
                           'x an 8 KB one; the logged URI is not being clipped');
         console.log('  challenge cost: 8 KB URI ' + big.toFixed(1) + ' us, 64 KB ' +
