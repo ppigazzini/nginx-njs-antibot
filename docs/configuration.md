@@ -39,8 +39,10 @@ reading the status line sees the same 200 whether the deployment is serving
 its site or challenging every visitor, so give the check a cookie, or have it
 assert on the body.
 
-The challenge is an HMAC-SHA256 over the client's identity and the current
-time slot; [security model](security.md) defines the identity. The client
+The challenge is the lowercase hex HMAC-SHA256, keyed with `ANTIBOT_SECRET`,
+of the client's identity key, a colon and the current slot in decimal, where
+the slot is the Unix time in seconds divided by `WINDOW_SIZE`, rounded down;
+[security model](security.md#identity) defines the identity key. The client
 passes by finding a nonce such that
 
 ```

@@ -364,6 +364,12 @@ over a table of tags.
 **The mutation list is fixed, not generated.** A generated set has a different
 survivor list on every run, which fails at random and teaches nothing.
 
+**A mutation is caught by a failed test, not by an exit status.** A suite
+exits non-zero when the mutated module does not load, so counting the exit
+status credits a crash to the suite. Most entries also name the test that
+must fail, because another test failing on the same defect can hide the loss
+of the one written for it.
+
 **Cost assertions compare growth with input size, not a ratio against a small
 input.** A fixed residual reads as a large ratio on a fast machine: the same
 5 us residual is 1.29x against a 19 us baseline and 2.10x against a 4.9 us

@@ -16,6 +16,13 @@
  *      difficulty. That is verified against the challenge the module itself
  *      issues for the same identity, so it cannot pass by coincidence.
  *   3. A module with no secret answers 500 and never 204.
+ *   4. The challenge the module serves is the one docs/configuration.md
+ *      defines. For an IPv4 address, whose identity key is the address
+ *      itself, it equals the HMAC-SHA256 computed here from the secret, the
+ *      three fields and the slot; for every identity it differs between
+ *      consecutive slots. The module under test is not consulted for the
+ *      expected value, so a module that drops a field or the slot from the
+ *      challenge disagrees with it.
  *
  * Property 2 needs a solved cookie to reach it. Guessing one at the shipped
  * difficulty takes 2^22 tries, so the pass that carries it runs against a
@@ -140,9 +147,24 @@ const request = (cookie, address, ua, lang, args) => {
     };
 };
 
-/* The challenge the module issues for this identity, `back` slots ago. The
-   clock is moved rather than the derivation reimplemented here, so what the
-   check compares against is the module's own answer. */
+/* The challenge as docs/configuration.md defines it, for an IPv4 address,
+   whose identity key is the address: HMAC-SHA256 keyed with the secret over
+   the three fields, each cut to 256 characters and joined by |, a colon and
+   the slot. null for any other address, whose key the module folds. */
+const IPV4 = /^(0|[1-9][0-9]{0,2})(\.(0|[1-9][0-9]{0,2})){3}$/;
+const cut = (text) => text.substring(0, 256);
+const documentedChallenge = (secret, address, ua, lang, slot) => {
+    if (!IPV4.test(address) || address.split('.').some((o) => Number(o) > 255)) return null;
+    return crypto.createHmac('sha256', secret)
+        .update(cut(address) + '|' + cut(ua) + '|' + cut(lang) + ':' + slot)
+        .digest('hex');
+};
+let documentedChecks = 0, slotChecks = 0;
+const challengeFaults = [];
+
+/* The challenge the module issues for this identity, `back` slots ago, read
+   from the page it serves with the clock moved. Each one is compared with the
+   documented derivation where there is one, and with the next slot's. */
 const challengeCache = new Map();
 const challengeOf = (mod, address, ua, lang, back) => {
     const key = back + '\u0000' + address + '\u0000' + ua + '\u0000' + lang;
@@ -164,6 +186,27 @@ const challengeOf = (mod, address, ua, lang, back) => {
         Date.now = realNow;
     }
     challengeCache.set(key, out);
+    if (out !== null) {
+        const documented = documentedChallenge(process.env.ANTIBOT_SECRET || '',
+                                                address, ua, lang, out.slot);
+        if (documented !== null) {
+            documentedChecks++;
+            if (documented !== out.challenge) {
+                challengeFaults.push('the challenge served for ' + address + ' in slot ' +
+                                     out.slot + ' is not the documented HMAC');
+            }
+        }
+        if (back === 0) {
+            const before = challengeOf(mod, address, ua, lang, 1);
+            if (before !== null) {
+                slotChecks++;
+                if (before.challenge === out.challenge) {
+                    challengeFaults.push('the challenge for ' + address + ' is the same in slots ' +
+                                         before.slot + ' and ' + out.slot);
+                }
+            }
+        }
+    }
     return out;
 };
 
@@ -335,6 +378,7 @@ const identities = solvedFor(low, [
     { address: '2001:db8:1:2::1', ua: 'Mozilla/5.0 (X11)', lang: 'fr' },
     { address: '::ffff:198.51.100.7', ua: repeat('U', 300), lang: 'en-GB' },
     { address: 'not-an-ip:x', ua: 'curl/8', lang: '' },
+    { address: '198.51.100.23', ua: repeat('V', 300), lang: 'de|x' },
 ]);
 const accept = fuzz(low, 'accept ' + ACCEPT_BITS + ' bits',
                     Math.max(2000, Math.floor(iterations / 10)), identities);
@@ -362,6 +406,13 @@ await test('the accept pass reaches an acceptance and verifies it', () => {
     if (accept.verified === 0) {
         throw new Error('the accept pass verified no acceptance; the property did not execute');
     }
+});
+await test('the challenge is the documented HMAC and changes with the slot', () => {
+    if (documentedChecks === 0) throw new Error('no challenge was compared with the documented HMAC');
+    if (slotChecks === 0) throw new Error('no challenge was compared across slots');
+    if (challengeFaults.length > 0) throw new Error(challengeFaults.join('; '));
+    console.log('  ' + documentedChecks + ' challenges matched the documented HMAC, ' +
+                slotChecks + ' differed from the previous slot\'s');
 });
 await test('the accept pass rejects a mutated cookie', () => {
     if (accept.mutantsRejected === 0) throw new Error('the accept pass rejected no mutated cookie');

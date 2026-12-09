@@ -991,6 +991,108 @@ await section("a cookie works across the slot boundary and no further", async ()
                     ', COOKIE_TTL covers ' + (2 * WINDOW / 3600) + 'h');
 });
 
+/* SECURITY.md puts in scope a challenge reusable across identities or beyond
+   the slot after the one it was issued for. A cookie solved for the previous
+   slot and relabelled with the current one, or presented under another
+   address, User-Agent or Accept-Language, is refused. Each nonce is chosen to
+   fail the challenge it is presented against, so a refusal is not luck. */
+await section("a cookie is bound to its slot and its identity", async () => {
+    const bits = 12;
+    const variant = await variantFor(bits);
+    const meets = (challenge, nonce) => {
+        const hex = crypto.createHash('sha256').update(challenge + ':' + nonce).digest('hex');
+        const full = bits >> 2, rem = bits & 3;
+        if (hex.slice(0, full) !== '0'.repeat(full)) return false;
+        return rem ? (parseInt(hex[full], 16) >> (4 - rem)) === 0 : true;
+    };
+    /* A nonce that meets one challenge and not the other, or null when the
+       two are equal and no nonce tells them apart. */
+    const solve = (challenge, avoid, same) => {
+        if (!check(challenge !== avoid, same + ' share the challenge ' + challenge)) return null;
+        let nonce = 0;
+        while (!meets(challenge, nonce) || meets(avoid, nonce)) nonce++;
+        return nonce;
+    };
+    const ADDRESS = '203.0.113.45';
+    const realNow = Date.now;
+    const served = (address, headers, back) => {
+        try {
+            if (back) Date.now = () => realNow() - back * WINDOW * 1000;
+            const r = makeR(null, address);
+            Object.assign(r.headersIn, headers);
+            variant.serve_challenge(r);
+            return { challenge: /var challenge="([0-9a-f]+)"/.exec(r.body)[1],
+                     slot: Number(/var slot="(\d+)"/.exec(r.body)[1]) };
+        } finally {
+            Date.now = realNow;
+        }
+    };
+    const verdict = (cookie, address, headers) => {
+        const r = makeR(cookie, address);
+        Object.assign(r.headersIn, headers);
+        variant.check(r);
+        return r.code;
+    };
+
+    const home = served(ADDRESS, {}, 0);
+    const earlier = served(ADDRESS, {}, 1);
+    check(earlier.slot === home.slot - 1, 'the clock moved one window back issued slot ' +
+          earlier.slot + ' beside ' + home.slot);
+    const early = solve(earlier.challenge, home.challenge,
+                        'slots ' + earlier.slot + ' and ' + home.slot);
+    if (early !== null) {
+        const moved = verdict(COOKIE_NAME + '=' + home.slot + '.' + early, ADDRESS, {});
+        check(moved === 401, 'a cookie solved for slot ' + earlier.slot + ' and relabelled ' +
+              home.slot + ' was answered ' + moved);
+    }
+
+    const others = [
+        ['address', '203.0.113.46', {}],
+        ['User-Agent', ADDRESS, { 'User-Agent': 'Mozilla/5.0 (other)' }],
+        ['Accept-Language', ADDRESS, { 'Accept-Language': 'de' }],
+    ];
+    for (const [field, address, headers] of others) {
+        const other = served(address, headers, 0);
+        const nonce = solve(home.challenge, other.challenge, 'two identities differing in ' + field);
+        if (nonce === null) continue;
+        const cookie = COOKIE_NAME + '=' + home.slot + '.' + nonce;
+        const own = verdict(cookie, ADDRESS, {});
+        const elsewhere = verdict(cookie, address, headers);
+        check(own === 204, 'a cookie solved for its identity was answered ' + own);
+        check(elsewhere === 401, 'a cookie presented under another ' + field +
+              ' was answered ' + elsewhere);
+    }
+    console.log('  binding: a cookie relabelled to the current slot or presented under ' +
+                'another address, User-Agent or Accept-Language is refused');
+});
+
+/* docs/configuration.md and docs/installation.md ask for at least 32 characters. One fewer
+   answers 500 on every request and says why; 32 serves the page. */
+await section("a secret shorter than 32 characters is refused", async () => {
+    const saved = process.env.ANTIBOT_SECRET;
+    try {
+        for (const [length, want] of [[31, 500], [32, 200]]) {
+            process.env.ANTIBOT_SECRET = 's'.repeat(length);
+            const v = await variantWith([]);
+            const logged = [];
+            const served = makeR(null);
+            served.error = (m) => logged.push(m);
+            v.serve_challenge(served);
+            const checked = makeR(null);
+            checked.error = (m) => logged.push(m);
+            v.check(checked);
+            check(served.code === want, 'a ' + length + '-character secret served ' + served.code);
+            check(checked.code === (want === 500 ? 500 : 401),
+                  'a ' + length + '-character secret checked ' + checked.code);
+            const said = logged.some((m) => m.indexOf('ANTIBOT_SECRET is missing or too short') !== -1);
+            check(said === (want === 500), 'a ' + length + '-character secret ' +
+                  (said ? 'was' : 'was not') + ' reported');
+        }
+    } finally {
+        process.env.ANTIBOT_SECRET = saved;
+    }
+});
+
 /* The cookie is __Host- and Secure, so a browser that reached the page over
    plain HTTP discards it without an error. The page must say so rather than
    reload into the same challenge and solve it again forever. */
@@ -1233,6 +1335,13 @@ await section("the log line survives a URI with a newline", async () => {
         mod.serve_challenge(wide);
         check(wide.logged[0].indexOf('\\ud83d') !== -1,
               'a non-ASCII URI was not encoded: ' + JSON.stringify(wide.logged[0]));
+        /* A backslash is encoded too, so a URI that spells \x0a cannot pass
+           for a newline the log encoded. */
+        const spelled = makeR(null, '203.0.113.9');
+        spelled.variables.request_uri = '/b\\x0a';
+        mod.serve_challenge(spelled);
+        check(spelled.logged[0].indexOf('/b\\x5cx0a') !== -1,
+              'a backslash in the URI was not encoded: ' + JSON.stringify(spelled.logged[0]));
         console.log('  log line: ' + JSON.stringify(line.slice(0, 72)));
 });
 

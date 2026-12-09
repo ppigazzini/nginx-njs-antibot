@@ -3,9 +3,14 @@
  *
  *   node test/mutants.mjs [module]
  *
- * Each entry below is a defect and the suite that must notice it. The runner
- * writes the mutated module to a temporary directory with the wasm beside it,
- * runs that suite against it, and reports any mutation the suite let through.
+ * Each entry below is a defect, the suite that must notice it and, where one
+ * is named, the test in it that must fail. The runner writes the mutated
+ * module to a temporary directory with the wasm beside it, runs that suite
+ * against it with the TAP reporter, and counts the mutation caught only when
+ * the suite reports a failed test, and the named one where there is one. A
+ * suite that exits non-zero with no failed test crashed: the mutation broke
+ * loading, not a property. A crash, a timeout, a survivor, a named test that
+ * passed and a lost anchor each fail the run, and are reported apart.
  *
  * A test that cannot fail is worth nothing. This is what measures that.
  *
@@ -149,6 +154,32 @@ const MUTANTS = [
     ['status names one engine whatever runs', 'module',
      [['return (typeof njs.dump === "function" ? "njs" : "QuickJS") + " " + njs.version;',
        'return "njs " + njs.version;']]],
+    ['the challenge omits the slot', 'module',
+     [['    return hmac_sha256_hex(SECRET, key + ":" + slot);',
+       '    return hmac_sha256_hex(SECRET, key + ":");']],
+     'a cookie is bound to its slot and its identity'],
+    ['the identity omits the User-Agent', 'module',
+     [['    const ua = clip(r.headersIn["User-Agent"] || "");', '    const ua = "";']],
+     'a cookie is bound to its slot and its identity'],
+    ['the identity omits the Accept-Language', 'module',
+     [['    const lang = clip(r.headersIn["Accept-Language"] || "");', '    const lang = "";']],
+     'a cookie is bound to its slot and its identity'],
+    ['a secret of one character is accepted', 'module',
+     [['    return SECRET.length >= 32;', '    return SECRET.length >= 1;']],
+     'a secret shorter than 32 characters is refused'],
+    ['a backslash reaches the log unencoded', 'module',
+     [['        if (c >= 0x20 && c < 0x7f && c !== 0x5c) {', '        if (c >= 0x20 && c < 0x7f) {']],
+     'the log line survives a URI with a newline'],
+    ['the challenge omits the slot', 'fuzz',
+     [['    return hmac_sha256_hex(SECRET, key + ":" + slot);',
+       '    return hmac_sha256_hex(SECRET, key + ":");']],
+     'the challenge is the documented HMAC and changes with the slot'],
+    ['the identity omits the User-Agent', 'fuzz',
+     [['    const ua = clip(r.headersIn["User-Agent"] || "");', '    const ua = "";']],
+     'the challenge is the documented HMAC and changes with the slot'],
+    ['the identity omits the Accept-Language', 'fuzz',
+     [['    const lang = clip(r.headersIn["Accept-Language"] || "");', '    const lang = "";']],
+     'the challenge is the documented HMAC and changes with the slot'],
 ];
 
 const base = fs.readFileSync(MODULE, 'utf8');
@@ -159,8 +190,21 @@ if (!env.ANTIBOT_SECRET || env.ANTIBOT_SECRET.length < 32) {
     env.ANTIBOT_SECRET = '0'.repeat(64);
 }
 
-let survived = 0, missing = 0, seq = 0;
-for (const [name, suite, edits] of MUTANTS) {
+/* The top-level tests a TAP run reports as failed. */
+const failedTests = (output) => {
+    const names = [];
+    for (const line of output.split('\n')) {
+        const m = /^not ok \d+ - (.+)$/.exec(line);
+        if (m) names.push(m[1]);
+    }
+    return names;
+};
+
+const WIDTH = Math.max(...MUTANTS.map(([name]) => name.length)) + 2;
+const tally = { caught: 0, survived: 0, crashed: 0, missed: 0, lost: 0 };
+let seq = 0;
+for (const [name, suite, edits, named] of MUTANTS) {
+    const label = name.padEnd(WIDTH);
     let text = base, lost = null;
     for (const [find, replace] of edits) {
         const hits = text.split(find).length - 1;
@@ -168,30 +212,44 @@ for (const [name, suite, edits] of MUTANTS) {
         text = text.replace(find, replace);
     }
     if (lost) {
-        missing++;
-        console.log('  ANCHOR  ' + name + ': ' + lost);
+        tally.lost++;
+        console.log('  ANCHOR   ' + label + lost);
         continue;
     }
     const file = path.join(dir, 'm' + (seq++) + '.js');
     fs.writeFileSync(file, text);
-    let killed = false;
+    let failed = null;
     try {
-        execFileSync('node', [SUITES[suite], file],
+        execFileSync('node', ['--test-reporter=tap', SUITES[suite], file],
                      { cwd: ROOT, env, stdio: 'pipe', timeout: 900000 });
-    } catch {
-        killed = true;
+    } catch (err) {
+        if (err.code === 'ETIMEDOUT' || err.signal) {
+            tally.crashed++;
+            console.log('  TIMEOUT  ' + label + SUITES[suite] + ' did not finish');
+            continue;
+        }
+        failed = failedTests(String(err.stdout || ''));
+        if (failed.length === 0) {
+            tally.crashed++;
+            console.log('  CRASHED  ' + label + SUITES[suite] + ' exited ' + err.status +
+                        ' with no failed test');
+            continue;
+        }
     }
-    if (killed) {
-        console.log('  killed  ' + name.padEnd(38) + ' by ' + SUITES[suite]);
+    if (failed === null) {
+        tally.survived++;
+        console.log('  SURVIVED ' + label + SUITES[suite] + ' passed against it');
+    } else if (named && failed.indexOf(named) === -1) {
+        tally.missed++;
+        console.log('  MISSED   ' + label + '"' + named + '" passed; failed: ' + failed.join('; '));
     } else {
-        survived++;
-        console.log('  SURVIVED ' + name.padEnd(37) + ' ' + SUITES[suite] +
-                    ' passed against it');
+        tally.caught++;
+        console.log('  killed   ' + label + 'by ' + (named || failed.join('; ')));
     }
 }
 
 fs.rmSync(dir, { recursive: true, force: true });
-const bad = survived + missing;
-console.log('\n' + MUTANTS.length + ' mutations: ' + (MUTANTS.length - bad) +
-            ' caught, ' + survived + ' survived, ' + missing + ' anchors lost');
-process.exit(bad ? 1 : 0);
+console.log('\n' + MUTANTS.length + ' mutations: ' + tally.caught + ' caught, ' +
+            tally.survived + ' survived, ' + tally.missed + ' missed by their test, ' +
+            tally.crashed + ' crashed or timed out, ' + tally.lost + ' anchors lost');
+process.exit(tally.caught === MUTANTS.length ? 0 : 1);

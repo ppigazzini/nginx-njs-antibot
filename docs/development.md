@@ -92,9 +92,14 @@ headers, the address, the cookie count and the URI. It reads the window from
 `status()`, so it runs under any `ANTIBOT_WINDOW_SIZE`.
 
 `test/mutants.mjs` grades the suites rather than the module. It holds a fixed
-list of defects, each naming the suite that must notice it, writes each into
-the built module and runs that suite against it. A mutation the suite lets
-through is a failure. Run it with `node test/mutants.mjs [module]`.
+list of defects, each naming the suite that must notice it and, for most, the
+test in that suite that must fail. It writes each into the built module, runs
+the suite against it with the TAP reporter and counts the defect caught when
+the suite reports a failed test, the named one where there is one. A suite
+that exits non-zero with no failed test crashed, and a crash says the
+mutation broke loading, not that a test saw it. A survivor, a named test that
+passed, a crash, a timeout and an anchor that no longer matches each
+fail the run. Run it with `node test/mutants.mjs [module]`.
 
 The list is fixed because a generated set has a different survivor list on
 every run. Four defects are left out because the nginx lane is what catches
@@ -108,7 +113,11 @@ addresses, headers and report arguments at `check()`, `serve_challenge()` and
 `report()`. It asserts that none throws, that `check()` answers 204, 401 or
 500 and `report()` 204 or 400, and that a 204 from `check()` is only ever
 returned for a nonce whose digest meets the difficulty, verified against the
-challenge the module issues for the same identity. It reads the window from
+challenge the module issues for the same identity. It also asserts that the
+challenge the module issues for an IPv4 address is the HMAC that
+[configuration](configuration.md) defines, computed in the suite from the
+secret, the three identity fields and the slot, and that the challenge for
+every identity differs between consecutive slots. It reads the window from
 `status()`, so it runs under any `ANTIBOT_WINDOW_SIZE`.
 
 Reaching that last assertion needs a solved cookie, which costs 2^22 tries at
@@ -121,8 +130,10 @@ A cookie is accepted for its own slot and the one before it, so the check
 collects every candidate under the name and a 204 is justified when one of
 them meets the difficulty against the challenge for the slot it carries. The
 challenge for the earlier slot comes from the module with the clock moved
-back, rather than a second derivation here, which would make the oracle the
-thing most likely to be wrong. A mutation moves a solved cookie onto the
+back. The derivation in the suite covers IPv4 addresses only, whose identity
+key is the address; folding IPv6 and mapped addresses is the module's to
+test, and a second implementation of it here would be the thing most likely
+to be wrong. A mutation moves a solved cookie onto the
 earlier slot often enough that checking only the current one reports the gate
 as broken.
 
