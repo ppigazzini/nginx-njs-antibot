@@ -67,8 +67,9 @@ A release after v0.0.2 carries a signed
 [build provenance attestation](https://docs.github.com/en/actions/security-guides/using-artifact-attestations-to-establish-provenance-for-builds),
 which binds the SHA-256 of `antibot.js` to the commit and the run of
 `release.yml` on `main` that built it. The
-[GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) verifies a
-downloaded copy against it:
+[GitHub CLI](https://cli.github.com/manual/gh_attestation_verify), 2.66.0 or
+later, verifies a downloaded copy against it; earlier releases stop with a
+panic on the attestation `actions/attest` writes:
 
 ```sh
 gh attestation verify antibot.js \

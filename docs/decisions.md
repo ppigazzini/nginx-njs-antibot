@@ -267,8 +267,8 @@ run holds a token that can replace an artifact.
 on any branch matched it, and gh before 2.102.0 matched it as a prefix, so
 `release.yml.x.yml` matched too. The repository has no branch protection, so
 any branch could have published. `--cert-identity` with the workflow and
-`refs/heads/main` is an exact match on every gh version, and `publish`
-refuses another ref.
+`refs/heads/main` is an exact match on every gh version that verifies the
+attestation, and `publish` refuses another ref.
 
 **Releases are not immutable.** An immutable release cannot be corrected: its
 file and tag stay, and a deleted release's tag name cannot be used again. The
