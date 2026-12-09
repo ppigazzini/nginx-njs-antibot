@@ -93,7 +93,7 @@ payload.
 
 The summed rate of N workers over one, from `test/browser/rate.mjs --workers
 N` in headless Chromium 156.0.8078.4 on the Intel i7-3770K, 4 cores and 8
-threads, unpinned, two runs on 2026-11-22:
+threads, unpinned, two runs of a clang 18 build on 2026-11-22:
 
 | Solver | 1 worker | 2 workers | 4 workers | 8 workers |
 |---|---|---|---|---|

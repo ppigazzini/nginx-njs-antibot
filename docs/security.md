@@ -18,19 +18,19 @@ runs one tab and waits.
 ## Solver rates
 
 Measured on one Intel i7-3770K core, a 2012 part without those instructions.
-The wasm is a clang 18.1.3 build. Under node 26.4.0 the harness is
-`test/bench/rate.mjs`, pinned to the core, three runs, on 2026-11-18, and for
-OpenSSL 3.0.13's `openssl speed` over 64-byte inputs on 2026-11-22; in
-headless Chromium 156.0.8078.4 it is `test/browser/rate.mjs`, pinned to the
-core and its hyperthread, two runs, and one run with the JIT off. Each figure
+The wasm is the clang 22.1.2 build CI makes. Under node 26.4.0 the harness is
+`test/bench/rate.mjs`, pinned to the core, three runs, with OpenSSL 3.0.13's
+`openssl speed` over 64-byte inputs; in headless Chromium 156.0.8078.4 it is
+`test/browser/rate.mjs`, pinned to the core and its hyperthread, two runs,
+and one run with the JIT off; all on 2026-12-09. Each figure
 is the median of 15 calls, in M hashes/sec, as the range over the runs:
 
 | Solver | node | Chromium |
 |---|---|---|
-| wasm SIMD, this solver | 8.64 to 8.65 | 8.56 |
-| pure JS fallback, this solver | 3.76 to 3.78 | 3.62 to 3.63 |
+| wasm SIMD, this solver | 8.76 to 8.95 | 8.68 to 8.93 |
+| pure JS fallback, this solver | 3.75 to 3.80 | 3.75 to 3.78 |
 | pure JS fallback, `--js-flags=--jitless` | | 0.019 |
-| OpenSSL 3.0.13 `sha256`, 64-byte inputs | 1.82 to 1.88 | |
+| OpenSSL 3.0.13 `sha256`, 64-byte inputs | 1.81 to 1.86 | |
 
 With the JIT off Chromium has no WebAssembly, so the page runs the JS solver
 in its interpreter. `test/solver.test.mjs` prints the first two rates for the
@@ -145,22 +145,22 @@ is evaluated once, as the median of seven runs of 5,000 requests, two runs on
 | four junk cookies, two slots | 26.93 to 27.06 us | 35.52 to 37.01 us |
 | 256 junk cookies | 19.93 to 20.36 us | 29.32 to 30.07 us |
 
-The challenge page is 23,520 bytes, 10,847 gzipped by zlib at level 6,
-measured on the clang 18 build CI makes, which is the one a release ships. It carries a per-identity
+The challenge page is 22,996 bytes, 10,752 gzipped by zlib at level 6,
+measured on the clang 22 build CI makes, which is the one a release ships. It carries a per-identity
 challenge under `Cache-Control: no-store`, so each one is built and sent
 whole:
 
 | Challenges | Raw | Gzipped |
 |---|---|---|
-| 80,000 per hour | 1.88 GB/hour | 0.87 GB/hour |
-| per day | 45 GB | 21 GB |
+| 80,000 per hour | 1.84 GB/hour | 0.86 GB/hour |
+| per day | 44 GB | 21 GB |
 
-A request of 400 bytes draws an answer 59 times its size, so a fleet that
+A request of 400 bytes draws an answer 57 times its size, so a fleet that
 ignores the page still costs the link that much for every address it uses.
 Bandwidth is the larger of the two costs at this traffic.
 
 Most of the page is the embedded solver, so its size follows the compiler.
-The figure is for the clang 18 build, and the test that guards it allows a
+The figure is for the clang 22 build, and the test that guards it allows a
 kilobyte either way.
 
 Each identity component is truncated to 256 characters before hashing, so an

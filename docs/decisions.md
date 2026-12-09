@@ -265,10 +265,11 @@ that names another commit would attach this build to that one, because
 
 **CI builds with clang 22, the newest major in the Ubuntu 26.04 archive.** One source gives a
 different `solve()` under each clang major, and an unpinned `clang` follows
-the runner image. With the gather written as explicit lane loads, the three
+the runner image. With the gather written as explicit lane loads, the
 compilers measured run within a few percent of each other: medians of 8.96,
 9.00 and 9.13M hashes/sec for clang 18, 8.87 to 9.04 for clang 20 and 9.01 to
-9.06 for clang 23, interleaved on one core under node 26.4.0. Rates on that
+9.06 for clang 23, interleaved on one core under node 26.4.0, and in a later
+run 8.85 to 9.13 for clang 22 against 8.90 to 9.19 for clang 18. Rates on that
 machine move by a few percent between sessions, so builds are compared within
 one run. The archive package is signed by Ubuntu and installs on the runner
 without another source; apt.llvm.org packages carry a snapshot date and
