@@ -160,20 +160,14 @@ ignores the page still costs the link that much for every address it uses.
 Bandwidth is the larger of the two costs at this traffic.
 
 Most of the page is the embedded solver, so its size follows the compiler.
-The figure is for the clang 22 build, and the test that guards it allows a
-kilobyte either way.
-
-Each identity component is truncated to 256 characters before hashing, so an
-oversized User-Agent or Accept-Language does not buy a larger HMAC.
+The figure is for the clang 22 build, and `test/module.test.mjs` fails when
+the page moves more than a kilobyte from it.
 
 At most `MAX_COOKIE_CANDIDATES` cookies sent under the name are collected and
 verified, so a header full of them multiplies the module's work for a request
 by at most 4.2 to 4.5, which four junk cookies over two slots reach: each
 slot costs an HMAC-SHA256 and each cookie a SHA-256. 256 junk cookies cost
 less than four, because only four are verified and they share one slot.
-
-`test/module.test.mjs` fails if the page size moves more than a kilobyte from
-the figure above.
 
 ## What the gate does not buy
 
@@ -189,5 +183,5 @@ Two properties bound what it can achieve:
 - Difficulty is symmetric. Raising `POW_BITS` multiplies the cost for
   visitors and attackers alike, and the visitor runs the slower hardware.
 
-Rate limiting on a key that is not per-IP bounds a widely distributed fleet.
-That belongs in `limit_req`, not in this module.
+Rate limiting on a key that is not per-IP bounds a widely distributed fleet
+([decisions](decisions.md#the-solvers)).

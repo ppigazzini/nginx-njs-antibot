@@ -113,15 +113,7 @@ slow tail is.
 
 ## Cost model
 
-At any difficulty a visitor tolerates, an attacker's compute cost is small.
-The gap is hardware, not code: a core with SHA-256 instructions computes the
-same hash without the rounds this solver spends, and WebAssembly cannot reach
-those instructions. [Security model](security.md) carries the measured rates.
-
 The solver closes most of the gap that is closable from a browser, which is
-what makes a difficulty in the twenties usable at all.
-
-Proof-of-work stops scrapers that do not execute JavaScript. Against an
-operator already paying for a large residential IP pool, the compute cost is a
-rounding error. Rate limiting on a key that is not per-IP bounds a widely
-distributed fleet.
+what makes a difficulty in the twenties usable at all. The rest is hardware
+a browser cannot reach, and [security](security.md) says what that leaves an
+attacker and what the gate does not buy.

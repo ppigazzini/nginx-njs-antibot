@@ -29,8 +29,8 @@ with njs 0.9.4 applied it on a reload. Set values in the environment.
 does not. `serve_challenge(r)` returns the challenge page with status 200.
 `report(r)` takes the solver path and the wait the page sends after it solves,
 and returns 204, or 400 for anything else. `status(r)` returns the counters.
-The module keeps no state a request can reach; rate limiting belongs to
-`limit_req`.
+The module keeps no state a request can reach and no rate limit
+([decisions](decisions.md#the-solvers)).
 
 A challenged client therefore receives 200 with the page in the body, because
 `error_page 401 = /__antibot_challenge` takes the status from the location it

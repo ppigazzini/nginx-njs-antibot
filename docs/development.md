@@ -350,11 +350,9 @@ fails on any finding. It then runs `gh actions-lock --verify --fail-on-warning`,
 which fails when `.github/workflows/actions.lock` disagrees with a `uses:`
 line, a locked commit no longer verifies upstream, or the tool warns.
 
-A `uses:` line names an exact tag, such as `actions/checkout@v7.0.1`.
+A `uses:` line names an exact tag, such as `actions/checkout@v7.0.1`, and
 [`actions.lock`](https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles)
-records the commit each tag resolved to, and the commits of the actions those
-call. The runner executes the recorded commit after the tag moves, while that
-commit is still reachable from the tag, and rejects the run otherwise.
+records the commit it resolved to ([decisions](decisions.md#workflows)).
 After changing a `uses:` line, run
 [`gh actions-lock`](https://github.com/github/gh-actions-lock) and commit the
 lockfile with it. Dependabot proposes an action release once it is 7 days old

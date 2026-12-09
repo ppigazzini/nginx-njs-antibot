@@ -62,8 +62,8 @@ that resent its cookie made 2.02 requests per navigation and computed no hash
 after its first solve, while a browser that ran the page solved the same
 challenge again. Binding a re-screened cookie needs per-identity state in the
 zone, and the zone is per host, so a client that reaches another host escapes
-it. The cost of reusing a cookie is the rate limit, which belongs in
-`limit_req`.
+it. The cost of reusing a cookie is the rate limit
+([the solvers](#the-solvers)).
 
 **The challenge page is never cached.** It carries a per-identity challenge,
 so a shared cache entry would hand one identity's challenge to another.
@@ -96,10 +96,9 @@ exist. The page stops them and starts again on the JS solver; calling
 first, eight workers where four were meant.
 
 **`WINDOW_SIZE` is at least 300 seconds.** A solve that spans the end of the
-slot after the one that issued its challenge is refused, and the slowest
-solves [configuration](configuration.md#difficulty) gives, without a JIT,
-take a mean 65 to 221s. At the earlier floor of 60s, 26% to 67% of those
-solves were refused; at 300s, 0.2% to 14%.
+slot after the one that issued its challenge is refused. For the slowest
+solves, without a JIT, the earlier floor of 60s refused several times the
+share 300s does; [configuration](configuration.md#difficulty) gives both.
 
 ## The gate
 
@@ -136,9 +135,9 @@ challenge and the solver in any case.
 **No prefilter runs before verification.** A prefilter needs state per
 client, and the module keeps none: the zone holds its counters and the
 digest of the configuration warnings last written. Verification is a small
-part of what a request costs under njs, where a core serves about 2,700
-challenged requests a second ([cost per request](security.md#cost-per-request)),
-and limiting a client's rate belongs to `limit_req`.
+part of what a request costs under njs
+([cost per request](security.md#cost-per-request)), and a client's rate is
+`limit_req`'s ([the solvers](#the-solvers)).
 
 **A challenged request answers 200, not 401.** `error_page 401 = /...` takes
 the status from the location it forwards to. A browser renders the page either
@@ -158,10 +157,11 @@ inserted as element text, never into an attribute.
 
 ## The solvers
 
-**Difficulty is not the lever against a distributed fleet.** Raising
-`POW_BITS` multiplies the cost for visitors and attackers alike, and the
-visitor runs the slower hardware. Rate limiting on a key that is not per-IP is
-the lever, and it belongs in `limit_req`.
+**Difficulty is not the lever against a distributed fleet, and rate limiting
+belongs in `limit_req`.** Difficulty costs visitors and attackers alike, and
+a key that is not per-IP is what bounds a fleet
+([security](security.md#what-the-gate-does-not-buy)). nginx limits requests
+by any key it can compute, so the module keeps no rate limit.
 
 **`POW_MAX_ITERATIONS` is 64 times the expected work at every difficulty.** It
 is derived from `POW_BITS`, not fixed, so no difficulty makes the cap
@@ -336,7 +336,8 @@ new release is a change to that file.
 **A `uses:` line names an exact tag, and `actions.lock` holds the commit.** A
 commit SHA in a `uses:` line fixes that action and not the actions it calls.
 The lockfile records both, and the runner executes the recorded commit after
-a tag moves. The tag is exact, `v7.0.1` and not `v7`, because
+a tag moves, while that commit is still reachable from the tag, and rejects
+the run otherwise. The tag is exact, `v7.0.1` and not `v7`, because
 `gh actions-lock` does not detect a lockfile change that moves a floating ref
 back to an older commit in its history.
 
