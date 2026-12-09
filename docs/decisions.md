@@ -60,6 +60,25 @@ it. The cost of reusing a cookie is the rate limit, which belongs in
 **The challenge page is never cached.** It carries a per-identity challenge,
 so a shared cache entry would hand one identity's challenge to another.
 
+**The page stops after two refused solves, counted in the tab.** A cookie the
+gate refuses brings the page back, and the page solved again without end:
+against a gate that refused every cookie it solved 1,093 times in two
+minutes at 12 bits. An address that changes between requests, two hosts that
+disagree in a setting and two clocks that disagree at a slot boundary each
+refuse a solved cookie. The page keeps the time of each solve in
+`sessionStorage` and shows the refusal, with a retry, once it finds two
+within `WINDOW_SIZE`. A cookie is accepted until the end of the slot after
+the one that issued it, so two solves that close together mean a refusal
+while a solve takes less than `WINDOW_SIZE`. A count on the server would need
+per-identity state, and the identity is what changed. A browser without the
+storage solves each time.
+
+**`WINDOW_SIZE` is at least 300 seconds.** A solve that spans the end of the
+slot after the one that issued its challenge is refused, and the slowest
+solves [configuration](configuration.md#difficulty) gives, without a JIT,
+take a mean 65 to 221s. At the earlier floor of 60s, 26% to 67% of those
+solves were refused; at 300s, 0.2% to 14%.
+
 ## The gate
 
 **The documented engine is QuickJS.** nginx.org deprecates the njs engine,
@@ -186,7 +205,7 @@ quote or a brace wrong in the page reached a browser rather than the build.
 
 **The page is a template split into parts, not substituted into.** The
 template is `src/page.html`, 4.6 KB, and the solver goes in as a value, so
-the split scans the template and never the 20 KB page. Substituting into the
+the split scans the template and never the 22 KB page. Substituting into the
 assembled page would put its length, which is mostly the embedded solver,
 into the cost of serving one. node splits once; the njs engine runs the
 module for every request, so there the split runs per request, and QuickJS

@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>Checking your browser</title>
-<style>:root{color-scheme:light dark;--bg:#f5f5f5;--fg:#1f2937;--muted:#4b5563;--ring:#d1d5db;--accent:#111827}@media (prefers-color-scheme: dark){:root{--bg:#111827;--fg:#f9fafb;--muted:#d1d5db;--ring:#4b5563;--accent:#f9fafb}}html{background:var(--bg)}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:40px;box-sizing:border-box;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;text-align:center;background:var(--bg);color:var(--fg)}main{max-width:28rem}h1{margin:0 0 12px;font-size:1.5rem;line-height:1.2;color:var(--fg)}p{margin:0 0 20px;color:var(--muted)}.spinner{display:inline-block;width:40px;height:40px;border:4px solid var(--ring);border-top-color:var(--accent);border-radius:50%;animation:spin 1s linear infinite}noscript p{margin-top:20px}#err{color:#b91c1c;margin-top:20px}#pct{font-variant-numeric:tabular-nums;color:var(--muted);margin-top:16px;min-height:1.2em}@keyframes spin{to{transform:rotate(360deg)}}</style>
+<style>:root{color-scheme:light dark;--bg:#f5f5f5;--fg:#1f2937;--muted:#4b5563;--ring:#d1d5db;--accent:#111827}@media (prefers-color-scheme: dark){:root{--bg:#111827;--fg:#f9fafb;--muted:#d1d5db;--ring:#4b5563;--accent:#f9fafb}}html{background:var(--bg)}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:40px;box-sizing:border-box;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;text-align:center;background:var(--bg);color:var(--fg)}main{max-width:28rem}h1{margin:0 0 12px;font-size:1.5rem;line-height:1.2;color:var(--fg)}p{margin:0 0 20px;color:var(--muted)}.spinner{display:inline-block;width:40px;height:40px;border:4px solid var(--ring);border-top-color:var(--accent);border-radius:50%;animation:spin 1s linear infinite}noscript p{margin-top:20px}#err,#refused{color:#b91c1c;margin-top:20px}#pct{font-variant-numeric:tabular-nums;color:var(--muted);margin-top:16px;min-height:1.2em}@keyframes spin{to{transform:rotate(360deg)}}</style>
 </head><body>
 <main>
 __ANTIBOT_HEADING__<p>Verifying you are not a bot&hellip;</p>
@@ -11,18 +11,36 @@ __ANTIBOT_HEADING__<p>Verifying you are not a bot&hellip;</p>
 <div id="pct" role="status" aria-live="polite"></div>
 <noscript><p><b>JavaScript is required.</b> Enable it and reload the page.</p></noscript>
 <p id="err" hidden>Verification failed. Please reload the page.</p>
+<p id="refused" hidden>The site did not accept this browser's answer, twice. This can happen when your connection's address changes between requests, as it can behind a VPN or a privacy relay. <button type="button" id="retry">Try again</button></p>
 <script>
 (function(){
   var challenge="__ANTIBOT_CHALLENGE__",bits=__ANTIBOT_BITS__;
   var slot="__ANTIBOT_SLOT__",cap=__ANTIBOT_CAP__;
-  var expected=__ANTIBOT_EXPECTED__;
+  var expected=__ANTIBOT_EXPECTED__,windowMs=__ANTIBOT_WINDOW_SIZE__*1000;
   var pctEl=document.getElementById("pct");
+  /* A cookie the server refuses brings this page back, and solving again
+     meets the same refusal at the cost of a full solve. The page keeps the
+     time of each solve in sessionStorage, which lasts as long as the tab,
+     and stops when it finds two within WINDOW_SIZE. A cookie is accepted
+     until the end of the slot after the one that issued it, so while a
+     solve takes less than WINDOW_SIZE, two solves that recent mean a
+     refusal, not an expiry. Without the storage the page solves each time. */
+  var SOLVES="antibot-solves";
+  function solves(){
+    var out=[],now=Date.now(),list,j,t;
+    try{list=String(window.sessionStorage.getItem(SOLVES)||"").split(",");}
+    catch(err){return out;}
+    for(j=0;j<list.length;j++){t=Number(list[j]);if(t>now-windowMs&&t<=now){out.push(t);}}
+    return out;
+  }
+  function remember(list){try{window.sessionStorage.setItem(SOLVES,list.join(","));}catch(err){}}
   function finish(nonce,solver){
-    var v="__ANTIBOT_COOKIE_NAME__="+slot+"."+nonce;
+    var v="__ANTIBOT_COOKIE_NAME__="+slot+"."+nonce,done;
     try{
       document.cookie=v+";Path=/;Max-Age=__ANTIBOT_COOKIE_TTL__;SameSite=Lax;Secure";
       if(String(document.cookie).indexOf(v)===-1){fail();return;}
     }catch(err){fail();return;}
+    done=solves();done.push(Date.now());remember(done);
     report(solver);
     setTimeout(function(){location.reload();},50);
   }
@@ -42,6 +60,12 @@ __ANTIBOT_HEADING__<p>Verifying you are not a bot&hellip;</p>
     var e=document.getElementById("err");if(e){e.hidden=false;}
     if(pctEl){pctEl.textContent="";}
   }
+  function refused(){
+    var b=document.getElementById("retry"),e=document.getElementById("refused");
+    if(b){b.onclick=function(){remember([]);location.reload();};}
+    if(e){e.hidden=false;}
+  }
+  if(solves().length>=2){refused();return;}
   if(!(window.Worker&&window.Blob&&window.URL&&window.URL.createObjectURL)){fail();return;}
   function dec(s){var b=atob(s),u=new Uint8Array(b.length),j;
     for(j=0;j<b.length;j++){u[j]=b.charCodeAt(j);}return u;}

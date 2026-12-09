@@ -625,6 +625,7 @@ await section("settings are read from the environment", async () => {
                     maxAge: Number(pick(/Max-Age=(\d+)/)),
                     heading: pick(/<h1>([\s\S]*?)<\/h1>/),
                     report: pick(/sendBeacon\("([^"?]*)\?solver=/),
+                    window: Number(pick(/windowMs=(\d+)\*1000/)),
                     logged: logged.join(' | ')
                 };
             } finally {
@@ -706,6 +707,19 @@ await section("settings are read from the environment", async () => {
         const day = await withEnv({ ANTIBOT_WINDOW_SIZE: '86400' });
         check(day.maxAge === 172800, 'ANTIBOT_WINDOW_SIZE=86400 served Max-Age=' + day.maxAge);
         check(day.logged === '', 'ANTIBOT_WINDOW_SIZE=86400 alone reported: ' + day.logged);
+
+        /* Below 300 s a slow solve outlives its cookie often enough to
+           matter, so 299 falls back to the source constant and is reported,
+           and 300 is taken and reaches the page. */
+        const under = await withEnv({ ANTIBOT_WINDOW_SIZE: '299' });
+        check(under.window === 21600 &&
+              under.logged.indexOf('ANTIBOT_WINDOW_SIZE=299 is not an integer between 300') !== -1,
+              'ANTIBOT_WINDOW_SIZE=299 served window ' + under.window + ' and reported ' +
+              JSON.stringify(under.logged));
+        const least = await withEnv({ ANTIBOT_WINDOW_SIZE: '300' });
+        check(least.window === 300 && least.logged === '',
+              'ANTIBOT_WINDOW_SIZE=300 served window ' + least.window + ' and reported ' +
+              JSON.stringify(least.logged));
         console.log('  environment: lifetimes reported by rule; a 1-day window gives Max-Age=' +
                     day.maxAge + ' and no report');
 
@@ -1104,6 +1118,53 @@ await section("a secret shorter than 32 characters is refused", async () => {
     } finally {
         process.env.ANTIBOT_SECRET = saved;
     }
+});
+
+/* A cookie the server refuses brings the page back. The page records each
+   solve in the tab's sessionStorage and, finding two within WINDOW_SIZE,
+   shows the refusal without solving; its retry forgets them. Solves older
+   than the window do not count, and a page without storage, or with one that
+   throws, solves as before. */
+await section("the page stops after two refused solves", async () => {
+    const quick = await variantFor(8);
+    const tab = (items) => ({
+        getItem: (k) => (items.has(k) ? items.get(k) : null),
+        setItem: (k, v) => { items.set(k, String(v)); }
+    });
+    const load = async (storage) => {
+        const served = makeR(null);
+        quick.serve_challenge(served);
+        return runChallengePage(served.body, { cores: 2, sessionStorage: storage, timeoutMs: 30000 });
+    };
+    const solved = (out) => !out.failed && !out.refused && out.cookies.length === 1;
+
+    const items = new Map();
+    const storage = tab(items);
+    const runs = [await load(storage), await load(storage)];
+    check(runs.every(solved), 'the first two loads did not each solve: ' +
+          JSON.stringify(runs.map((o) => [o.failed, o.refused, o.cookies.length])));
+    const third = await load(storage);
+    check(third.refused === true && third.workers === 0,
+          'the third load within WINDOW_SIZE ran ' + third.workers + ' workers and refused=' +
+          third.refused);
+    check(typeof third.retry === 'function', 'the refusal offers no retry');
+    if (typeof third.retry === 'function') {
+        third.retry();
+        check(solved(await load(storage)), 'the page did not solve after its retry');
+    }
+
+    const old = Date.now() - WINDOW * 1000 - 1000;
+    items.set('antibot-solves', old + ',' + (old + 1));
+    check(solved(await load(storage)), 'two solves older than WINDOW_SIZE stopped the page');
+
+    const denied = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
+    let bare = 0;
+    for (const s of [undefined, undefined, undefined, denied, denied, denied]) {
+        if (solved(await load(s))) bare++;
+    }
+    check(bare === 6, bare + ' of 6 loads without usable storage solved');
+    console.log('  page refused twice: two solves, then the refusal and no workers; ' +
+                'retry, an old record and no storage each solve');
 });
 
 /* The cookie is __Host- and Secure, so a browser that reached the page over

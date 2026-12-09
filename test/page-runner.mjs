@@ -8,7 +8,10 @@
  * real thread through the same shim the other tests use.
  *
  * Resolves with the cookies the page set and the reports it sent through
- * navigator.sendBeacon, once it calls location.reload().
+ * navigator.sendBeacon, once it calls location.reload() or reveals the
+ * failure or the refusal message. options.sessionStorage, an object with
+ * getItem and setItem, is the tab's storage; one object passed to several
+ * runs is one tab reloading. Without it the page finds no storage.
  */
 
 import { Worker as NodeWorker } from 'node:worker_threads';
@@ -28,6 +31,7 @@ export function runChallengePage(html, options = {}) {
     /* A browser that did not reach the page over HTTPS discards a
        __Host- Secure cookie without an error. */
     const refuseCookies = options.refuseCookies === true;
+    const sessionStorage = options.sessionStorage;
 
     const script = /<script>\n([\s\S]*?)<\/script>/.exec(html)[1];
 
@@ -41,22 +45,27 @@ export function runChallengePage(html, options = {}) {
             cookies: cookies.slice(),
             beacons: beacons.slice(),
             progress: elements.pct.textContent,
+            retry: elements.retry.onclick,
             violations: violations.slice(),
             workers: workers.length,
             ...extra
         }));
+        /* The page reveals one of these to report failure or refusal.
+           Resolving there reports it at once rather than through the
+           timeout. */
+        const revealed = (result) => ({
+            stored: true,
+            get hidden() { return this.stored; },
+            set hidden(value) {
+                this.stored = value;
+                if (value === false) settle(result);
+            }
+        });
         const elements = {
             pct: { textContent: '' },
-            /* The page reveals this element to report failure. Resolving here
-               reports it at once rather than through the timeout. */
-            err: {
-                stored: true,
-                get hidden() { return this.stored; },
-                set hidden(value) {
-                    this.stored = value;
-                    if (value === false) settle({ failed: true });
-                }
-            }
+            err: revealed({ failed: true }),
+            refused: revealed({ refused: true }),
+            retry: { onclick: null }
         };
         let seq = 0, settled = false, timer = null;
 
@@ -130,7 +139,7 @@ export function runChallengePage(html, options = {}) {
         /* performance.now() in a browser counts from navigation. */
         const started = performance.now();
         const windowStub = {
-            Worker: WorkerStub, Blob: BlobStub, URL: URLStub,
+            Worker: WorkerStub, Blob: BlobStub, URL: URLStub, sessionStorage,
             WebAssembly: withWebAssembly ? WebAssembly : undefined,
             performance: { now: () => performance.now() - started }
         };

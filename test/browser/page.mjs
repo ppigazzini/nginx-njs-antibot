@@ -1,7 +1,7 @@
 /*
  * The challenge page in a real browser, end to end.
  *
- *   node test/browser/page.mjs <chromium> [module] [--bits N] [flags...]
+ *   node test/browser/page.mjs <chromium> [module] [--bits N] [--refuse] [flags...]
  *
  * Serves the page a built module emits, at N bits (default 16), from
  * http://127.0.0.1, which a browser treats as a secure origin, so the
@@ -17,6 +17,11 @@
  * non-zero unless, within two minutes, the page solved, its cookie was
  * accepted, and its report was taken and named the solver the browser offers:
  * wasm where WebAssembly exists, js where it does not.
+ *
+ * With --refuse the gate refuses every cookie, as it does a client whose
+ * address changes between requests. The run passes when the page solves
+ * twice, is served a third time, shows the refusal, and is not served again
+ * in the next two seconds.
  */
 
 import crypto from 'node:crypto';
@@ -28,7 +33,8 @@ import { launch } from './cdp.mjs';
 const args = process.argv.slice(2);
 const binary = args.shift();
 if (!binary) {
-    console.error('usage: node test/browser/page.mjs <chromium> [module] [--bits N] [flags...]');
+    console.error('usage: node test/browser/page.mjs <chromium> [module] [--bits N] [--refuse] ' +
+                  '[flags...]');
     process.exit(2);
 }
 const MODULE = args[0] && !args[0].startsWith('--') ? args.shift() : 'dist/antibot.js';
@@ -38,6 +44,8 @@ if (at !== -1) {
     bits = args[at + 1];
     args.splice(at, 2);
 }
+const refuse = args.indexOf('--refuse') !== -1;
+if (refuse) args.splice(args.indexOf('--refuse'), 1);
 process.env.ANTIBOT_SECRET = crypto.randomBytes(32).toString('hex');
 process.env.ANTIBOT_POW_BITS = bits;
 const mod = (await import(pathToFileURL(MODULE).href)).default;
@@ -83,7 +91,13 @@ const seen = { challenges: 0, accepted: 0, reports: [] };
 const server = http.createServer((req, res) => {
     const gate = njsRequest(req);
     mod.check(gate);
-    if (gate.code !== 204) {
+    if (refuse && req.url.startsWith('/__antibot_report')) {
+        seen.reports.push({ solver: gate.variables.arg_solver, ms: gate.variables.arg_ms,
+                            code: 401 });
+        res.writeHead(401).end();
+        return;
+    }
+    if (gate.code !== 204 || refuse) {
         if (req.url.startsWith('/__antibot_report')) {
             res.writeHead(gate.code).end();
             return;
@@ -111,24 +125,47 @@ await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 
 const browser = await launch(binary, args);
 const started = Date.now();
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let ok = false;
 try {
     const page = await browser.page('http://127.0.0.1:' + server.address().port + '/');
-    while (Date.now() - started < 120000 && !(seen.reports.length && seen.accepted)) {
-        await new Promise((resolve) => setTimeout(resolve, 250));
+    const shown = async () => {
+        try {
+            return await page.evaluate('(function(){var e=document.getElementById("refused");' +
+                                       'return !!e && !e.hidden;})()');
+        } catch (err) {
+            return false;
+        }
+    };
+    if (refuse) {
+        let stopped = false;
+        while (Date.now() - started < 120000 && !(stopped = await shown())) await sleep(250);
+        const served = seen.challenges;
+        await sleep(2000);
+        const secs = ((Date.now() - started) / 1000).toFixed(1);
+        console.log((await page.evaluate('navigator.userAgent')) +
+                    (args.length ? ', flags ' + args.join(' ') : '') + ', ' + bits + ' bits');
+        console.log('every cookie refused: ' + seen.reports.length + ' solve(s) reported, ' +
+                    served + ' challenge(s) served, refusal shown ' + stopped + ', ' +
+                    (seen.challenges - served) + ' served after it, after ' + secs + ' s');
+        ok = stopped && seen.reports.length === 2 && served === 3 && seen.challenges === served;
+    } else {
+        while (Date.now() - started < 120000 && !(seen.reports.length && seen.accepted)) {
+            await sleep(250);
+        }
+        const ua = await page.evaluate('navigator.userAgent');
+        const wasm = await page.evaluate('typeof WebAssembly');
+        const secs = ((Date.now() - started) / 1000).toFixed(1);
+        console.log(ua + (args.length ? ', flags ' + args.join(' ') : '') +
+                    ', WebAssembly ' + wasm + ', ' + bits + ' bits');
+        console.log('challenges served ' + seen.challenges + ', solved cookie accepted ' +
+                    seen.accepted + ' time(s), after ' + secs + ' s');
+        for (const r of seen.reports) {
+            console.log('report solver=' + r.solver + ' ms=' + r.ms + ' -> ' + r.code);
+        }
+        ok = seen.accepted > 0 && seen.reports.length === 1 && seen.reports[0].code === 204 &&
+             seen.reports[0].solver === (wasm === 'object' ? 'wasm' : 'js');
     }
-    const ua = await page.evaluate('navigator.userAgent');
-    const wasm = await page.evaluate('typeof WebAssembly');
-    const secs = ((Date.now() - started) / 1000).toFixed(1);
-    console.log(ua + (args.length ? ', flags ' + args.join(' ') : '') +
-                ', WebAssembly ' + wasm + ', ' + bits + ' bits');
-    console.log('challenges served ' + seen.challenges + ', solved cookie accepted ' +
-                seen.accepted + ' time(s), after ' + secs + ' s');
-    for (const r of seen.reports) {
-        console.log('report solver=' + r.solver + ' ms=' + r.ms + ' -> ' + r.code);
-    }
-    ok = seen.accepted > 0 && seen.reports.length === 1 && seen.reports[0].code === 204 &&
-         seen.reports[0].solver === (wasm === 'object' ? 'wasm' : 'js');
 } finally {
     await browser.close();
     server.close();

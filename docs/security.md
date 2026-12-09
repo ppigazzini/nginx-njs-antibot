@@ -65,6 +65,13 @@ Two consequences follow. A cookie stops working when any of the three change,
 so a browser update re-challenges the client once. And a client that varies a
 header holds as many identities as it cares to solve for.
 
+A client whose address changes between the request that served the page and
+the one that carries the cookie is refused and served the page again: one
+behind a VPN or a relay that rotates its egress, or a dual-stack client that
+moves between IPv4 and IPv6. The page stops after two solves within
+`WINDOW_SIZE` and says the site refused its answer
+([decisions](decisions.md#the-cookie)).
+
 The identity is only as good as the address nginx reports, which behind a CDN
 takes configuration: [installation](installation.md) carries the
 requirement.
@@ -124,17 +131,17 @@ is evaluated once, as the median of seven runs of 5,000 requests, two runs on
 | four junk cookies, two slots | 26.93 to 27.06 us | 35.52 to 37.01 us |
 | 256 junk cookies | 19.93 to 20.36 us | 29.32 to 30.07 us |
 
-The challenge page is 20,573 bytes, 9,611 gzipped, measured on the clang 18
-build CI makes, which is the one a release ships. It carries a per-identity
+The challenge page is 22,081 bytes, 10,296 gzipped by zlib at level 6,
+measured on the clang 18 build CI makes, which is the one a release ships. It carries a per-identity
 challenge under `Cache-Control: no-store`, so each one is built and sent
 whole:
 
 | Challenges | Raw | Gzipped |
 |---|---|---|
-| 80,000 per hour | 1.65 GB/hour | 0.77 GB/hour |
-| per day | 40 GB | 18 GB |
+| 80,000 per hour | 1.77 GB/hour | 0.82 GB/hour |
+| per day | 42 GB | 20 GB |
 
-A request of 400 bytes draws an answer 51 times its size, so a fleet that
+A request of 400 bytes draws an answer 55 times its size, so a fleet that
 ignores the page still costs the link that much for every address it uses.
 Bandwidth is the larger of the two costs at this traffic.
 

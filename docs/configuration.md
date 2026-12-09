@@ -59,7 +59,7 @@ cookie is valid for its own slot and the one after it, so it lasts between
 |---|---|---|---|
 | `SECRET` | `ANTIBOT_SECRET` | none | HMAC key, at least 32 characters |
 | `POW_BITS` | `ANTIBOT_POW_BITS` | 22 | difficulty, in leading zero bits, at least 1 |
-| `WINDOW_SIZE` | `ANTIBOT_WINDOW_SIZE` | 21600 | length of one time slot in seconds, 60 to 2592000 |
+| `WINDOW_SIZE` | `ANTIBOT_WINDOW_SIZE` | 21600 | length of one time slot in seconds, 300 to 2592000 |
 | `COOKIE_TTL` | `ANTIBOT_COOKIE_TTL` | twice `WINDOW_SIZE` | cookie lifetime in the browser in seconds; at least twice `WINDOW_SIZE` |
 | `COOKIE_NAME` | `ANTIBOT_COOKIE_NAME` | `__Host-antibot-ac` | cookie name |
 | `SITE_NAME` | `ANTIBOT_SITE_NAME` | `""` | heading on the challenge page; empty means none |
@@ -117,6 +117,15 @@ worker and 65s on four.
 
 The wait is geometrically distributed: 5% of visitors wait more than 3x the
 mean and 0.7% more than 5x, so no visitor can be told how long to expect.
+
+A cookie is accepted until the end of the slot after the one that issued it,
+so a solve that outlasts that is refused. With a window of W seconds and a
+mean solve of m seconds, the share refused is
+(m/W)(e^(-W/m) - e^(-2W/m)). Without a JIT at 22 bits, m is 65s on four
+workers and 221s on one: at a window of 60s, 26% and 67% of those solves
+are refused; at the floor of 300s, 0.2% and 14%; at the default of 21600s,
+none. The page stops after two refused solves
+([decisions](decisions.md#the-cookie)).
 
 For reference, Anubis expresses difficulty in leading zero hex digits and
 defaults to 4 or 5 of them, which is 16 to 20 bits.

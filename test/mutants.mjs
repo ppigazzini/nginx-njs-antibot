@@ -203,6 +203,19 @@ const MUTANTS = [
      [['    const solver = r.variables.arg_solver;', '    const solver = r.args.solver;'],
       ['    const ms = r.variables.arg_ms;', '    const ms = r.args.ms;']],
      'the counters report what the module did'],
+    ['the page never stops after refused solves', 'module',
+     [['if(solves().length>=2){refused();return;}', '']],
+     'the page stops after two refused solves'],
+    ['the page records no solve', 'module',
+     [['done=solves();done.push(Date.now());remember(done);', '']],
+     'the page stops after two refused solves'],
+    ['the retry keeps the refused solves', 'module',
+     [['b.onclick=function(){remember([]);location.reload();};',
+       'b.onclick=function(){location.reload();};']],
+     'the page stops after two refused solves'],
+    ['the window floor is a minute', 'module',
+     [['const WINDOW_SIZE_MIN = 300;', 'const WINDOW_SIZE_MIN = 60;']],
+     'settings are read from the environment'],
 ];
 
 const base = fs.readFileSync(MODULE, 'utf8');

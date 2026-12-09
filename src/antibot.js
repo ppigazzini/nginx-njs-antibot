@@ -272,16 +272,22 @@ const POW_BITS_EFFECTIVE = (function () {
     return b;
 })();
 
-// A slot shorter than a minute would expire while a client is still solving.
-// The ceiling keeps a cookie from outliving a secret rotation by months.
+// A cookie is refused once its solve spans the end of the slot after the one
+// that issued it, which a slow solve does in a short window: without a JIT
+// the mean solve at 22 bits is 65 s on four workers and 221 s on one, and at
+// a 60 s window 26% and 67% of such solves are refused, at 300 s 0.2% and
+// 14% (docs/configuration.md). The ceiling keeps a cookie from outliving a
+// secret rotation by months.
+const WINDOW_SIZE_MIN = 300;
 const WINDOW_SIZE_MAX = 30 * 24 * 60 * 60;
 
 const WINDOW_SIZE_EFFECTIVE = first_valid(
     [env_integer("WINDOW_SIZE"), ["WINDOW_SIZE=" + WINDOW_SIZE, WINDOW_SIZE],
      ["", BUILTIN.WINDOW_SIZE]],
     function (v) {
-        return is_integer(v, 60, WINDOW_SIZE_MAX)
-            ? null : "is not an integer between 60 and " + WINDOW_SIZE_MAX + " seconds";
+        return is_integer(v, WINDOW_SIZE_MIN, WINDOW_SIZE_MAX)
+            ? null : "is not an integer between " + WINDOW_SIZE_MIN + " and " +
+                     WINDOW_SIZE_MAX + " seconds";
     });
 
 // The __Host- prefix forces Path=/ and forbids Domain, which is what keeps a
@@ -805,7 +811,7 @@ const PAGE_PARTS = (function () {
 const PAGE_TOKENS = [
     "__ANTIBOT_HEADING__", "__ANTIBOT_CHALLENGE__", "__ANTIBOT_BITS__",
     "__ANTIBOT_SLOT__", "__ANTIBOT_CAP__", "__ANTIBOT_EXPECTED__",
-    "__ANTIBOT_COOKIE_NAME__", "__ANTIBOT_COOKIE_TTL__",
+    "__ANTIBOT_COOKIE_NAME__", "__ANTIBOT_COOKIE_TTL__", "__ANTIBOT_WINDOW_SIZE__",
     "__ANTIBOT_WASM_B64__", "__ANTIBOT_WORKER_SRC__", "__ANTIBOT_REPORT_PATH__"
 ];
 
@@ -830,6 +836,7 @@ function build_challenge(r, slot) {
         __ANTIBOT_EXPECTED__: POW_EXPECTED_WORK,
         __ANTIBOT_COOKIE_NAME__: COOKIE_NAME_EFFECTIVE,
         __ANTIBOT_COOKIE_TTL__: COOKIE_TTL_EFFECTIVE,
+        __ANTIBOT_WINDOW_SIZE__: WINDOW_SIZE_EFFECTIVE,
         __ANTIBOT_WASM_B64__: POW_WASM_SIMD_B64,
         __ANTIBOT_WORKER_SRC__: WORKER_SOURCE_ESCAPED,
         __ANTIBOT_REPORT_PATH__: REPORT_PATH_EFFECTIVE
