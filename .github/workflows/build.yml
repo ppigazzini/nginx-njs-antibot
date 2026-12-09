@@ -243,6 +243,16 @@ jobs:
         run: uv sync --locked --group docs
       - name: the site, built strict
         run: uv run --no-sync zensical build --strict
+      # A browser refuses a script whose hash differs, and the diagrams then
+      # do not draw. This fails the job instead.
+      - name: the pinned Mermaid matches its integrity
+        run: |
+          tag=$(grep -o '<script src="https://[^"]*" integrity="sha384-[^"]*"' overrides/main.html)
+          url=$(printf '%s' "$tag" | sed 's/.*src="\([^"]*\)".*/\1/')
+          want=$(printf '%s' "$tag" | sed 's/.*integrity="\([^"]*\)".*/\1/')
+          got="sha384-$(curl -fsSL "$url" | openssl dgst -sha384 -binary | base64 -w0)"
+          [ "$got" = "$want" ] || { echo "$url is $got and main.html pins $want"; exit 1; }
+          grep -rqF "$url" site || { echo "no page of the site loads $url"; exit 1; }
 
   # Audits the workflows and the Dependabot config, and checks that
   # .github/workflows/actions.lock records the commit of every action they

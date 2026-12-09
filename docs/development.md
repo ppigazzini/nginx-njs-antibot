@@ -328,7 +328,9 @@ an output of `build.yml`, and uploads the artifact the other jobs take. The
 `sanitize` job runs `test/native/check.sh`.
 
 The `docs` job builds [the site](#the-site) with `--strict` on every push,
-and not in a release, so a broken link fails before `docs.yml` publishes it from `main`. `docs.yml`
+and not in a release, so a broken link fails before `docs.yml` publishes it
+from `main`. It then fetches the Mermaid `overrides/main.html` names and
+fails unless the file's SHA-384 is the one the page pins. `docs.yml`
 uploads the built site as a Pages artifact and deploys it through the
 `github-pages` environment, with the token `deploy-pages` presents over OIDC;
 there is no `gh-pages` branch.

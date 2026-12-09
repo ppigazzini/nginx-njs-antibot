@@ -1,0 +1,13 @@
+{#-
+  The theme fetches mermaid@12 from unpkg, a floating major with no
+  integrity check, unless the page already defines mermaid. A page that
+  draws a diagram loads this one first: one version, checked by the browser
+  against its SHA-384. The docs job compares the hash with the file served.
+-#}
+{% extends "base.html" %}
+{% block scripts %}
+  {% if page and page.content and 'class="mermaid"' in page.content %}
+    <script src="https://unpkg.com/mermaid@12.4.1/dist/mermaid.min.js" integrity="sha384-z0cuOi4jvuyyFKlaE/uufTDT1IuX+FasUgwIYWcQpTQbzihEruzZs4waB7YMxREO" crossorigin="anonymous"></script>
+  {% endif %}
+  {{ super() }}
+{% endblock %}

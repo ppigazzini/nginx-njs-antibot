@@ -7,6 +7,8 @@ copyright: Dual-licensed BlueOak-1.0.0 OR Apache-2.0
 
 theme:
   name: material
+  # main.html pins the Mermaid a diagram page loads.
+  custom_dir: overrides
   features:
     - navigation.sections
     - navigation.top

@@ -323,6 +323,14 @@ branch.** The built site is an artifact of the run that built it and is
 deployed over OIDC through the `github-pages` environment, so no branch holds
 build output and no token can push one. It deploys from `main` alone.
 
+**A page with a diagram loads one Mermaid release, checked by hash.** The
+theme fetches `mermaid@12` from unpkg, the newest 12.x of the day, with no
+integrity check, and skips that when the page already defines `mermaid`.
+`overrides/main.html` loads 12.4.1 first, with its SHA-384 in the
+`integrity` attribute, on the pages that hold a diagram. The file is 5.7 MB,
+too large to keep in the repository. Dependabot does not see the version; a
+new release is a change to that file.
+
 ## Workflows
 
 **A `uses:` line names an exact tag, and `actions.lock` holds the commit.** A
