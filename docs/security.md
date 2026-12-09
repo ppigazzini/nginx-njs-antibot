@@ -145,17 +145,17 @@ is evaluated once, as the median of seven runs of 5,000 requests, two runs on
 | four junk cookies, two slots | 26.93 to 27.06 us | 35.52 to 37.01 us |
 | 256 junk cookies | 19.93 to 20.36 us | 29.32 to 30.07 us |
 
-The challenge page is 22,081 bytes, 10,296 gzipped by zlib at level 6,
+The challenge page is 23,520 bytes, 10,847 gzipped by zlib at level 6,
 measured on the clang 18 build CI makes, which is the one a release ships. It carries a per-identity
 challenge under `Cache-Control: no-store`, so each one is built and sent
 whole:
 
 | Challenges | Raw | Gzipped |
 |---|---|---|
-| 80,000 per hour | 1.77 GB/hour | 0.82 GB/hour |
-| per day | 42 GB | 20 GB |
+| 80,000 per hour | 1.88 GB/hour | 0.87 GB/hour |
+| per day | 45 GB | 21 GB |
 
-A request of 400 bytes draws an answer 55 times its size, so a fleet that
+A request of 400 bytes draws an answer 59 times its size, so a fleet that
 ignores the page still costs the link that much for every address it uses.
 Bandwidth is the larger of the two costs at this traffic.
 

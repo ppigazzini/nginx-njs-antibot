@@ -80,6 +80,20 @@ while a solve takes less than `WINDOW_SIZE`. A count on the server would need
 per-identity state, and the identity is what changed. A browser without the
 storage solves each time.
 
+**The page meets WCAG 2.2 AA where it shows text.** The failure and the
+refusal are alerts, coloured at 5.9:1 on the light background and 6.4:1 on
+the dark, where the light scheme's red read 2.7:1. The percentage changes on
+every message a worker sends and is hidden from screen readers; a status
+region of its own says each quarter reached, so announcements do not queue.
+The spinner stops for a visitor who asks for reduced motion and is hidden
+when the page fails or stops.
+
+**The page starts one set of workers.** A browser that cannot pass the
+compiled module to a worker throws from `postMessage` after the workers
+exist. The page stops them and starts again on the JS solver; calling
+`start()` again from the rejection handler had run a second set beside the
+first, eight workers where four were meant.
+
 **`WINDOW_SIZE` is at least 300 seconds.** A solve that spans the end of the
 slot after the one that issued its challenge is refused, and the slowest
 solves [configuration](configuration.md#difficulty) gives, without a JIT,
@@ -212,7 +226,7 @@ quote or a brace wrong in the page reached a browser rather than the build.
 
 **The page is a template split into parts, not substituted into.** The
 template is `src/page.html`, 4.6 KB, and the solver goes in as a value, so
-the split scans the template and never the 22 KB page. Substituting into the
+the split scans the template and never the 23 KB page. Substituting into the
 assembled page would put its length, which is mostly the embedded solver,
 into the cost of serving one. node splits once; the njs engine runs the
 module for every request, so there the split runs per request, and QuickJS

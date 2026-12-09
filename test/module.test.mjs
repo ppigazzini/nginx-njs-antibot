@@ -503,6 +503,10 @@ await section("the page solves in a browser-shaped environment", async () => {
         ['wasm, 4 cores', { cores: 4 }],
         ['wasm, 1 core',  { cores: 1 }],
         ['no WebAssembly', { cores: 2, withWebAssembly: false }],
+        /* A browser that cannot pass the compiled module to a worker: the
+           page stops the workers it made and starts one set on the JS
+           solver, not a second set beside the first. */
+        ['module refused', { cores: 4, refuseModule: true }],
     ]) {
         const served = makeR(null);
         mod.serve_challenge(served);
@@ -536,7 +540,7 @@ await section("the page solves in a browser-shaped environment", async () => {
         check(out.beacons.length === 1,
               'page (' + label + ') sent ' + out.beacons.length + ' reports');
         const sent = new URL(out.beacons[0] || '/', 'https://site.example');
-        const solver = options.withWebAssembly === false ? 'js' : 'wasm';
+        const solver = options.withWebAssembly === false || options.refuseModule ? 'js' : 'wasm';
         check(sent.pathname === '/__antibot_report',
               'page (' + label + ') reported to ' + sent.pathname);
         check(sent.searchParams.get('solver') === solver,
@@ -550,8 +554,16 @@ await section("the page solves in a browser-shaped environment", async () => {
         const rep = withQuery(makeR(value, '203.0.113.7'), sent.search.substring(1));
         mod.report(rep);
         check(rep.code === 204, 'page (' + label + ') report was answered ' + rep.code);
-        console.log('  page ' + label.padEnd(15) + ' ' + secs + 's, ' + out.workers +
-                    ' worker(s), progress ' + JSON.stringify(out.progress) +
+        const lanes = Math.max(1, Math.min(8, Math.floor(options.cores / 2)));
+        check(out.maxAlive === lanes,
+              'page (' + label + ') ran ' + out.maxAlive + ' workers at once, not ' + lanes);
+        /* The status region speaks in quarters, rising, at most three times
+           before the page reloads at 99% or less. */
+        const quarters = out.announced.map((a) => (/^Verifying, (25|50|75) percent done\.$/.exec(a) || [])[1]);
+        check(out.announced.length <= 3 && quarters.every((q, i) => q && (i === 0 || Number(q) > Number(quarters[i - 1]))),
+              'page (' + label + ') announced ' + JSON.stringify(out.announced));
+        console.log('  page ' + label.padEnd(15) + ' ' + secs + 's, ' + out.maxAlive +
+                    ' worker(s), announced ' + out.announced.length + ', progress ' + JSON.stringify(out.progress) +
                     ', check() ' + back.code + ', reported ' + sent.search);
     }
 });
@@ -559,6 +571,52 @@ await section("the page solves in a browser-shaped environment", async () => {
 /* The page is assembled from src/page.html by substituting tokens. A token
    with no value would render as "undefined" and a token the split missed would
    ship as itself, and both would still be a page that parses. */
+/* What a stylesheet and the markup decide, checked on the page served:
+   the messages are readable in both colour schemes at the 4.5:1 WCAG 2.2 AA
+   sets for text, each is an alert, the percentage is kept from screen
+   readers, which hear the status region, and the spinner stops for a
+   visitor who asks for reduced motion. */
+await section("the page's messages are readable and announced", async () => {
+    const served = makeR(null);
+    mod.serve_challenge(served);
+    const html = served.body;
+    const css = /<style>([\s\S]*?)<\/style>/.exec(html)[1];
+    const vars = (block) => Object.fromEntries(
+        [...block.matchAll(/--([a-z]+):(#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]]));
+    const light = vars(/:root\{([^}]*)\}/.exec(css)[1]);
+    const dark = { ...light, ...vars(/prefers-color-scheme: dark\)\{:root\{([^}]*)\}/.exec(css)[1]) };
+    const luminance = (hex) => {
+        const [r, g, b] = [1, 3, 5].map((i) => {
+            const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+            return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const contrast = (a, b) => {
+        const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+        return (hi + 0.05) / (lo + 0.05);
+    };
+    check(/#err,#refused\{color:var\(--err\)/.test(css), 'the messages do not take --err');
+    for (const [scheme, v] of [['light', light], ['dark', dark]]) {
+        for (const name of ['err', 'fg', 'muted']) {
+            const ratio = contrast(v[name], v.bg);
+            check(ratio >= 4.5, '--' + name + ' ' + v[name] + ' on ' + v.bg + ' in the ' + scheme +
+                  ' scheme is ' + ratio.toFixed(2) + ':1');
+        }
+        console.log('  ' + scheme.padEnd(5) + ' --err ' + v.err + ' on ' + v.bg + ': ' +
+                    contrast(v.err, v.bg).toFixed(2) + ':1');
+    }
+    for (const id of ['err', 'refused']) {
+        check(new RegExp('<p id="' + id + '" role="alert" hidden>').test(html), '#' + id + ' is not an alert');
+    }
+    check(/<div id="pct" aria-hidden="true">/.test(html), 'the percentage reaches screen readers');
+    check(/<p id="say" class="sr" role="status">/.test(html), 'no status region for screen readers');
+    check(/@media \(prefers-reduced-motion: reduce\)\{\.spinner\{animation:none\}\}/.test(css),
+          'the spinner turns for a visitor who asks for reduced motion');
+    check(/\.spinner\[hidden\]\{display:none\}/.test(css), 'a hidden spinner still shows');
+    console.log('  alerts, status region, reduced motion and a hidden spinner are in place');
+});
+
 await section("every token in the page template is substituted", async () => {
         for (const [label, mod2] of [['default', mod],
                                      ['with a heading', await variantWith([['SITE_NAME', '"Acme"']])]]) {
@@ -1273,6 +1331,7 @@ await section("the page stops after two refused solves", async () => {
     check(runs.every(solved), 'the first two loads did not each solve: ' +
           JSON.stringify(runs.map((o) => [o.failed, o.refused, o.cookies.length])));
     const third = await load(storage);
+    check(!third.spinning, 'the refusal kept the spinner');
     check(third.refused === true && third.workers === 0,
           'the third load within WINDOW_SIZE ran ' + third.workers + ' workers and refused=' +
           third.refused);
@@ -1312,6 +1371,7 @@ await section("a cookie the browser refuses reports a failure", async () => {
         }
         if (out) {
             check(out.failed, 'page (refused cookie) reloaded instead of reporting failure');
+            check(!out.spinning, 'page (refused cookie) kept its spinner after failing');
             check(out.cookies.length === 0,
                   'page (refused cookie) stored ' + out.cookies.length + ' cookies');
             console.log('  page refused cookie  reported failure, no reload');

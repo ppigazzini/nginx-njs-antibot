@@ -12,6 +12,11 @@
  * failure or the refusal message. options.sessionStorage, an object with
  * getItem and setItem, is the tab's storage; one object passed to several
  * runs is one tab reloading. Without it the page finds no storage.
+ * options.refuseModule has postMessage throw for a message carrying the
+ * compiled module, as a browser that cannot pass it to a worker does.
+ *
+ * The result also carries what the status region announced, whether the
+ * spinner still shows, and the most workers alive at once.
  */
 
 import { Worker as NodeWorker } from 'node:worker_threads';
@@ -32,6 +37,7 @@ export function runChallengePage(html, options = {}) {
        __Host- Secure cookie without an error. */
     const refuseCookies = options.refuseCookies === true;
     const sessionStorage = options.sessionStorage;
+    const refuseModule = options.refuseModule === true;
 
     const script = /<script>\n([\s\S]*?)<\/script>/.exec(html)[1];
 
@@ -46,6 +52,9 @@ export function runChallengePage(html, options = {}) {
             beacons: beacons.slice(),
             progress: elements.pct.textContent,
             retry: elements.retry.onclick,
+            announced: elements.say.said.slice(),
+            spinning: !elements.spin.hidden,
+            maxAlive,
             violations: violations.slice(),
             workers: workers.length,
             ...extra
@@ -65,9 +74,16 @@ export function runChallengePage(html, options = {}) {
             pct: { textContent: '' },
             err: revealed({ failed: true }),
             refused: revealed({ refused: true }),
-            retry: { onclick: null }
+            retry: { onclick: null },
+            spin: { hidden: false },
+            /* Each text written to the status region is one announcement. */
+            say: {
+                said: [], value: '',
+                get textContent() { return this.value; },
+                set textContent(v) { this.value = v; if (v) this.said.push(v); }
+            }
         };
-        let seq = 0, settled = false, timer = null;
+        let seq = 0, settled = false, timer = null, alive = 0, maxAlive = 0;
 
         const finish = (fn) => {
             if (settled) return;
@@ -91,6 +107,8 @@ export function runChallengePage(html, options = {}) {
             constructor(token) {
                 this.onmessage = null;
                 this.onerror = null;
+                this.alive = true;
+                maxAlive = Math.max(maxAlive, ++alive);
                 if (failWorkers) {
                     /* Drives the page's onerror path, which no other case
                        reaches. */
@@ -107,8 +125,14 @@ export function runChallengePage(html, options = {}) {
                 this.node.on('error', (e) => { if (this.onerror) this.onerror(e); });
                 workers.push(this.node);
             }
-            postMessage(m) { this.node.postMessage(m); }
-            terminate() { this.node.terminate(); }
+            postMessage(m) {
+                if (refuseModule && m.mod) throw new Error('DataCloneError');
+                this.node.postMessage(m);
+            }
+            terminate() {
+                if (this.alive) { this.alive = false; alive--; }
+                this.node.terminate();
+            }
         }
 
         /* A browser rejects a __Host- cookie that is not Secure, is not
