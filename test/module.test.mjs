@@ -558,6 +558,12 @@ await section("the page solves in a browser-shaped environment", async () => {
         const lanes = Math.max(1, Math.min(8, Math.floor(options.cores / 2)));
         check(out.maxAlive === lanes,
               'page (' + label + ') ran ' + out.maxAlive + ' workers at once, not ' + lanes);
+        /* Each running worker searches lane l of k: a stopped worker counted
+           in k leaves its lanes unsearched. */
+        const wantLanes = Array.from({ length: lanes }, (_, l) => l + '/' + lanes).join(' ');
+        check(out.lanes.slice().sort().join(' ') === wantLanes,
+              'page (' + label + ') sent its running workers lanes ' + out.lanes.join(' ') +
+              ', not ' + wantLanes);
         /* The status region speaks in quarters, rising, at most three times
            before the page reloads at 99% or less. */
         const quarters = out.announced.map((a) => (/^Verifying, (25|50|75) percent done\.$/.exec(a) || [])[1]);

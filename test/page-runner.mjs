@@ -16,7 +16,8 @@
  * compiled module, as a browser that cannot pass it to a worker does.
  *
  * The result also carries what the status region announced, whether the
- * spinner still shows, and the most workers alive at once.
+ * spinner still shows, the most workers alive at once, and the lane and lane
+ * count each running worker was sent.
  */
 
 import { Worker as NodeWorker } from 'node:worker_threads';
@@ -55,6 +56,7 @@ export function runChallengePage(html, options = {}) {
             announced: elements.say.said.slice(),
             spinning: !elements.spin.hidden,
             maxAlive,
+            lanes: posted.slice(),
             violations: violations.slice(),
             workers: workers.length,
             ...extra
@@ -84,6 +86,7 @@ export function runChallengePage(html, options = {}) {
             }
         };
         let seq = 0, settled = false, timer = null, alive = 0, maxAlive = 0;
+        const posted = [];
 
         const finish = (fn) => {
             if (settled) return;
@@ -127,6 +130,7 @@ export function runChallengePage(html, options = {}) {
             }
             postMessage(m) {
                 if (refuseModule && m.mod) throw new Error('DataCloneError');
+                if (this.alive) posted.push(m.l + '/' + m.k);
                 this.node.postMessage(m);
             }
             terminate() {

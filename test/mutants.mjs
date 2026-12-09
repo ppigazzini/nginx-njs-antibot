@@ -219,7 +219,7 @@ const MUTANTS = [
     ['the page announces every progress message', 'module',
      [['if(sayEl&&Math.floor(pct/25)>step){', 'if(sayEl){']],
      'the page solves in a browser-shaped environment'],
-    ['a refused module leaves its workers running', 'module',
+    ['a refused module keeps its stopped workers', 'module',
      [['workers=[];progress=[];dead=0;', '']],
      'the page solves in a browser-shaped environment'],
     ['the spinner turns after a failure', 'module',
