@@ -1,11 +1,21 @@
 # The documentation site. Zensical builds it from mkdocs.yml, the build job
 # checks it on every push and the workflow docs.yml publishes it from main.
-# This file declares no package, only the group the site is built with, and
-# uv.lock pins every wheel in it by hash.
+# The project is not a package: uv installs only the group the site is built
+# with, and uv.lock pins every wheel in it by hash.
+[project]
+name = "nginx-njs-antibot-docs"
+version = "0"
+# The site is built with Python 3.14 and later.
+requires-python = ">=3.14"
+
 [dependency-groups]
-docs = ["zensical==0.1.5"]
+docs = ["zensical==0.1.6"]
 
 [tool.uv]
+package = false
 # A release is taken once it is 7 days old, as .github/dependabot.yml waits
-# for one.
+# for one. zensical and the zensical-ui it pins exactly are exempt: the pin
+# above names the release, and Dependabot proposes a new one after the same
+# 7 days.
 exclude-newer = "7 days"
+exclude-newer-package = { zensical = false, zensical-ui = false }

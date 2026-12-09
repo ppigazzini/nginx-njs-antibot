@@ -69,8 +69,9 @@ runtime.
 - [Custom workflows for GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages):
   the Actions deployment `docs.yml` uses.
 - [uv dependency groups](https://docs.astral.sh/uv/concepts/projects/dependencies/#dependency-groups)
-  and [`exclude-newer`](https://docs.astral.sh/uv/reference/settings/#exclude-newer):
-  the `docs` group and the 7-day wait in `pyproject.toml`.
+  [`exclude-newer`](https://docs.astral.sh/uv/reference/settings/#exclude-newer)
+  and [`exclude-newer-package`](https://docs.astral.sh/uv/reference/settings/#exclude-newer-package):
+  the `docs` group, the 7-day wait in `pyproject.toml` and its exemptions.
 
 ## Supply chain
 

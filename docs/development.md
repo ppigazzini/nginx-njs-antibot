@@ -272,9 +272,12 @@ in nav order with a line on each, and `llms-full.txt`, every page in full, and
 serves each page as Markdown at its address followed by `index.md`. The lines
 in `llms.txt` are the ones `docs/index.md` gives, set again in `mkdocs.yml`.
 
-`pyproject.toml` declares the `docs` group and nothing else, and `uv.lock`
-pins every package in it by hash. It takes a release once it is 7 days old,
-as Dependabot does, which proposes updates to the lock weekly.
+`pyproject.toml` declares the `docs` group, Python 3.14 or later, and no
+package, and `uv.lock` pins every package in it by hash. It takes a release
+once it is 7 days old, as Dependabot does, which proposes updates to the lock
+weekly. zensical and zensical-ui are exempt, because `pyproject.toml` pins
+the zensical release, which pins its zensical-ui, and Dependabot proposes a
+new pin only after the same 7 days.
 
 ## Continuous integration
 
