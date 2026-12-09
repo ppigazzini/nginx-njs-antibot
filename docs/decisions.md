@@ -315,6 +315,16 @@ no ecosystem for a gh extension, and the extension ships no action a `uses:`
 line could name. A failure would stop every push and pull request for a
 release none of them made.
 
+**A release run restores and saves no cache.** `release.yml` sets
+`cache-mode: none`, which GitHub enforces with the token each job receives and
+applies to the jobs of `build.yml`, so no entry another run wrote reaches the
+build that is signed. In a release the fuzzer starts from one random seed,
+not the corpus earlier runs accumulated.
+
+**A release does not build the site.** `docs.yml` publishes it from `main`,
+and `antibot.js` is the only file a release ships, so the site's toolchain
+from PyPI runs in no release.
+
 **zizmor runs the version `build.yml` names.** zizmor-action runs the latest
 zizmor unless given one, so a new audit would fail a push that changed no
 workflow.

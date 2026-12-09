@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+# No job of the run restores or saves a cache, the jobs of build.yml
+# included, so no entry another run wrote reaches the build that is signed.
+cache-mode: none
+
 # Releases run one at a time, and a new one never cancels a started one. A
 # run stopped between the tag and the release, by hand or by the job's
 # timeout, leaves the tag without a release; docs/development.md gives the
@@ -41,6 +45,8 @@ jobs:
   verify:
     needs: preflight
     uses: $/.github/workflows/build.yml
+    with:
+      docs: false
 
   publish:
     needs: verify

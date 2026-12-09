@@ -3,9 +3,14 @@ name: build
 # Compiles the solver, assembles the deployable module, tests it, runs it
 # under a real nginx, builds the documentation site, and audits the
 # workflows. Called by ci.yml on every push and by release.yml before
-# publishing, so both use exactly the same checks.
+# publishing, so both use the same checks; a release skips the site.
 on:
   workflow_call:
+    inputs:
+      docs:
+        description: Build the documentation site
+        type: boolean
+        default: true
     outputs:
       antibot-sha256:
         description: SHA-256 of the dist/antibot.js the build job uploaded
@@ -235,8 +240,9 @@ jobs:
 
   # Builds the documentation site as docs.yml publishes it, with --strict, so
   # a dead link, a dead anchor or a page off the nav fails on every push
-  # rather than on main. The cache stays off: release.yml runs this job too.
+  # rather than on main. A release run skips it.
   docs:
+    if: ${{ inputs.docs }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
