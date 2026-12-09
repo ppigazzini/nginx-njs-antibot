@@ -118,7 +118,8 @@ challenge the module issues for an IPv4 address is the HMAC that
 [configuration](configuration.md) defines, computed in the suite from the
 secret, the three identity fields and the slot, and that the challenge for
 every identity differs between consecutive slots. It reads the window from
-`status()`, so it runs under any `ANTIBOT_WINDOW_SIZE`.
+`status()`, so it runs under any `ANTIBOT_WINDOW_SIZE`. It prints its seed
+first; the same module, count and seed replay a run.
 
 Reaching that last assertion needs a solved cookie, which costs 2^22 tries at
 the shipped difficulty. The suite runs three passes: the built module at its
@@ -245,6 +246,10 @@ the page solves twice, shows the refusal and is not served again.
 `src/pow_solver.c` compiles natively unmodified and AddressSanitizer,
 UndefinedBehaviorSanitizer, libFuzzer and valgrind see the real source. Lanes
 are held as `uint32_t` so arithmetic wraps as it does in wasm.
+
+libFuzzer prints the seed it draws, and `-seed=N` over the same corpus
+replays the run. With `FUZZ_CRASH_DIR` set, the input of a failure is
+written there.
 
 `test/native/fuzz_pow.c` checks two properties against OpenSSL's SHA-256:
 `digest_word` returns the digest of `challenge || ":" || decimal(nonce)`, and

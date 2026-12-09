@@ -12,6 +12,10 @@
 #   ./test/native/check.sh 300 corpus   keep the corpus in ./corpus, so
 #                                       coverage carries over between runs
 #
+# FUZZ_CRASH_DIR, if set, receives the input of a libFuzzer failure, which
+# otherwise goes with the temporary directory. libFuzzer prints the seed it
+# draws, and -seed=N with the same corpus replays the run.
+#
 set -euo pipefail
 
 # Resolve the corpus against the caller's directory before changing into this
@@ -22,6 +26,11 @@ case ${2:-} in
     *)   corpus_arg="$PWD/$2" ;;
 esac
 readonly CORPUS=$corpus_arg
+case ${FUZZ_CRASH_DIR:-} in
+    "")  crash_arg="" ;;
+    /*)  crash_arg=$FUZZ_CRASH_DIR ;;
+    *)   crash_arg="$PWD/$FUZZ_CRASH_DIR" ;;
+esac
 
 cd "$(dirname "$0")" && cd "$(pwd -P)"
 
@@ -43,11 +52,13 @@ echo "== libFuzzer, ${FUZZ_SECONDS}s =="
 clang "${FLAGS[@]}" -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all \
     -DPOW_LIBFUZZER -o "$tmp/fuzzer" "$SRC" -lcrypto
 corpus=${CORPUS:-$tmp/corpus}
-mkdir -p "$corpus"
+crashes=${crash_arg:-$tmp/crashes}
+mkdir -p "$corpus" "$crashes"
 [ -n "$(ls -A "$corpus")" ] || head -c 75 /dev/urandom > "$corpus/seed"
 printf '  corpus %s, %s input(s) on entry\n' "$corpus" "$(find "$corpus" -type f | wc -l)"
 "$tmp/fuzzer" "$corpus" -max_total_time="$FUZZ_SECONDS" -print_final_stats=1 \
-    2>&1 | grep -E "^Done|stat::number_of_executed_units|ERROR|SUMMARY"
+    -artifact_prefix="$crashes/" \
+    2>&1 | grep -E "^INFO: Seed:|^Done|stat::number_of_executed_units|ERROR|SUMMARY|artifact_prefix|Test unit written"
 # Keep only the inputs that still add coverage, so the corpus does not grow
 # without bound across runs.
 mkdir -p "$tmp/merged"

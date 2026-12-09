@@ -67,9 +67,15 @@ if (!process.env.ANTIBOT_SECRET || process.env.ANTIBOT_SECRET.length < 32) {
     process.env.ANTIBOT_SECRET = crypto.randomBytes(32).toString('hex');
 }
 
+/* The seed replays the run, so it is printed before anything can fail. */
+console.log('seed ' + seed + ', ' + iterations + ' iterations');
+
 const SRC = fs.readFileSync(new URL(MODULE_PATH), 'utf8');
 const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'antibot-fuzz-'));
-/* Removed however the run ends, so an aborted run leaves nothing behind. */
+/* The directory holds the two variants only until they are imported, before
+   the passes start: a signal stops a synchronous pass without running any
+   handler, so cleanup cannot wait for the end. The exit handler covers a
+   failure while they load. */
 process.on('exit', () => fs.rmSync(DIR, { recursive: true, force: true }));
 const POW_BITS_LINE = /^const POW_BITS = -?\d+;$/m;
 if (!POW_BITS_LINE.test(SRC)) {
@@ -368,11 +374,19 @@ function fuzz(mod, label, count, solved) {
     return { counts, verified, mutantsRejected, reports };
 }
 
+/* Pass 2 needs a variant low enough to solve, so property 2 executes, and
+   pass 3 one loaded with no secret, which is read once at load. */
+const low = await variantFor(ACCEPT_BITS);
+const savedSecret = process.env.ANTIBOT_SECRET;
+delete process.env.ANTIBOT_SECRET;
+const unconfigured = await variantFor(22);
+process.env.ANTIBOT_SECRET = savedSecret;
+fs.rmSync(DIR, { recursive: true, force: true });
+
 /* Pass 1: the shipped artifact, at its own difficulty. */
 const robustness = fuzz(shipped, 'shipped', iterations, []);
 
-/* Pass 2: a variant low enough to solve, so property 2 executes. */
-const low = await variantFor(ACCEPT_BITS);
+/* Pass 2: the low variant. */
 const identities = solvedFor(low, [
     { address: '203.0.113.9', ua: 'Mozilla/5.0', lang: 'en-US' },
     { address: '2001:db8:1:2::1', ua: 'Mozilla/5.0 (X11)', lang: 'fr' },
@@ -383,11 +397,7 @@ const identities = solvedFor(low, [
 const accept = fuzz(low, 'accept ' + ACCEPT_BITS + ' bits',
                     Math.max(2000, Math.floor(iterations / 10)), identities);
 
-/* Pass 3: no secret. SECRET is read once at load, so this needs its own copy. */
-const savedSecret = process.env.ANTIBOT_SECRET;
-delete process.env.ANTIBOT_SECRET;
-const unconfigured = await variantFor(22);
-process.env.ANTIBOT_SECRET = savedSecret;
+/* Pass 3: no secret. */
 const misconfigured = fuzz(unconfigured, 'no secret', 2000, []);
 
 /* A property that never executes is not being tested. Each is a named test
@@ -427,5 +437,4 @@ await test('no request threw or answered outside 204, 401 and 500', () => {
     if (failures > 0) throw new Error(failures + ' failure(s) during the passes');
 });
 
-fs.rmSync(DIR, { recursive: true, force: true });
 console.log(failures ? '\n' + failures + ' FAILURE(S)' : '\nall checks passed');

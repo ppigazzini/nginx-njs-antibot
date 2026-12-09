@@ -223,6 +223,15 @@ jobs:
           restore-keys: fuzz-corpus-
       - name: sanitizers, libFuzzer and valgrind
         run: ./test/native/check.sh 120 test/native/corpus
+        env:
+          FUZZ_CRASH_DIR: ${{ runner.temp }}/fuzz-crashes
+      # The input that failed, to replay with the seed the log prints.
+      - if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: fuzz-crashes
+          path: ${{ runner.temp }}/fuzz-crashes
+          if-no-files-found: ignore
 
   # Builds the documentation site as docs.yml publishes it, with --strict, so
   # a dead link, a dead anchor or a page off the nav fails on every push
