@@ -6,11 +6,11 @@
 # Usage:
 #   ./test/nginx/check.sh                 dist/antibot.js, port 8443
 #   ./test/nginx/check.sh dist/antibot.js 8443
-#   NJS_ENGINE=qjs ./test/nginx/check.sh  under js_engine qjs
+#   NJS_ENGINE=njs ./test/nginx/check.sh  under js_engine njs
 #
-# NJS_ENGINE, njs or qjs, is written into the http block as js_engine; unset,
-# nginx runs its default, njs. The lane fails unless status() names the
-# engine asked for. NGINX_MODULES names a directory holding
+# NJS_ENGINE, njs or qjs, replaces the example's js_engine; unset, the
+# example's qjs runs. The lane fails unless status() names the engine asked
+# for. NGINX_MODULES names a directory holding
 # ngx_http_js_module.so ahead of the usual ones.
 #
 # Needs nginx with ngx_http_js_module, openssl, python3 and node. The module,
@@ -26,7 +26,7 @@ readonly URL=https://localhost:$PORT
 readonly NJS_ENGINE=${NJS_ENGINE:-}
 case "$NJS_ENGINE" in
     "") engine_sed=() ;;
-    njs | qjs) engine_sed=(-e "/^http {/a \\    js_engine             $NJS_ENGINE;") ;;
+    njs | qjs) engine_sed=(-e "s|^    js_engine qjs;|    js_engine $NJS_ENGINE;|") ;;
     *) echo "NJS_ENGINE is '$NJS_ENGINE', not njs or qjs" >&2; exit 2 ;;
 esac
 
@@ -67,10 +67,12 @@ ok()   { echo "  ok: $*"; }
 # ---------------------------------------------------------------- the server
 
 echo "== preparing a prefix under $TMP =="
-mkdir -p "$TMP/njs" "$TMP/logs" "$TMP/backend/api"
+mkdir -p "$TMP/njs" "$TMP/logs" "$TMP/backend/api" "$TMP/backend/.well-known"
 install -m 644 "$MODULE" "$TMP/njs/antibot.js"
 echo backend-ok   > "$TMP/backend/api/index.html"
 echo backend-root > "$TMP/backend/index.html"
+echo backend-robots > "$TMP/backend/robots.txt"
+echo backend-security > "$TMP/backend/.well-known/security.txt"
 
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost \
     -keyout "$TMP/localhost.key" -out "$TMP/localhost.crt" 2>"$TMP/openssl.log" \
@@ -96,13 +98,6 @@ done
 [ -n "$module_so" ] || fail "ngx_http_js_module.so not found"
 echo "  module: $module_so"
 nginx -v 2>&1 | sed 's/^/  /'
-dpkg-query -W libnginx-mod-http-js 2>/dev/null | sed 's/^/  /' || true
-
-# A worker sees only the variables an env directive names, and the example
-# names no ANTIBOT_TRANSLATION_PREFIX, so the lane's copy adds it.
-env_sed=()
-grep -q '^env ANTIBOT_TRANSLATION_PREFIX;' examples/nginx.conf.example \
-    || env_sed=(-e "/^env ANTIBOT_REPORT_PATH;/a env ANTIBOT_TRANSLATION_PREFIX;")
 
 # Two workers, so a counter or a once-only warning that held per worker
 # rather than in the shared zone would show. X-Real-IP from this host sets the
@@ -119,7 +114,7 @@ sed -e "s|^load_module .*|load_module $module_so;|" \
     -e "/^http {/a \\    uwsgi_temp_path       $TMP/uwsgi;" \
     -e "/^http {/a \\    scgi_temp_path        $TMP/scgi;" \
     "${engine_sed[@]}" \
-    "${env_sed[@]}" \
+    -e "/^        server_name /a \\        add_header X-Server-Block on always;" \
     -e "s|listen              443 ssl;|listen              $PORT ssl;|" \
     -e "s|# set_real_ip_from 10.0.0.0/8;|set_real_ip_from 127.0.0.1;|" \
     -e "s|# real_ip_header   X-Forwarded-For;|real_ip_header   X-Real-IP;|" \
@@ -160,7 +155,7 @@ start_nginx
 echo "== the engine =="
 
 engine=$(curl -ks "$URL/__antibot_status" | sed -n 's/^engine //p')
-case "${NJS_ENGINE:-njs}" in
+case "${NJS_ENGINE:-qjs}" in
     njs) want=njs ;;
     qjs) want=QuickJS ;;
 esac
@@ -194,6 +189,11 @@ for token in "'unsafe-inline'" "'unsafe-eval'" "'wasm-unsafe-eval'" "worker-src 
     esac
 done
 ok "the documented policy is served: $csp"
+# The lane's copy sets a header in the server block. add_header_inherit merge
+# keeps it beside the location's policy, where it would otherwise be dropped.
+grep -qi '^x-server-block: *on' <<<"$headers" \
+    || { echo "$headers"; fail "the challenge drops the server block's headers"; }
+ok "the challenge keeps the server block's headers"
 
 echo "== the page =="
 
@@ -379,6 +379,13 @@ ok "a gated POST is challenged and loses its body"
 body=$(curl -ks "$URL/api/")
 [ "$body" = "backend-ok" ] || { echo "$body" | head -20; fail "/api/ did not reach the backend"; }
 ok "a non-browser route is not gated"
+
+for path in robots.txt .well-known/security.txt; do
+    want=backend-$(basename "$path" .txt)
+    body=$(curl -ks "$URL/$path")
+    [ "$body" = "$want" ] || { echo "$body" | head -5; fail "/$path did not reach the backend"; }
+done
+ok "/robots.txt and /.well-known/ are not gated"
 
 echo "== counters =="
 

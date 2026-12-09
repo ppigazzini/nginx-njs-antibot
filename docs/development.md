@@ -144,13 +144,16 @@ as broken.
 ./test/nginx/check.sh                  # dist/antibot.js on port 8443
 ./test/nginx/check.sh dist/antibot.js 8443
 NGINX_MODULES=/path/to/modules ./test/nginx/check.sh   # njs outside the system paths
-NJS_ENGINE=qjs ./test/nginx/check.sh   # js_engine qjs; njs by default
+NJS_ENGINE=njs ./test/nginx/check.sh   # js_engine njs; the example's qjs by default
 ```
 
 Serves `examples/nginx.conf.example` under a real nginx with two workers and
 drives the module through njs, which is the only place it runs outside node.
-`NJS_ENGINE` writes `js_engine` into the config, and the lane fails unless
-`/__antibot_status` names that engine, or `njs` when it is unset. An
+`NJS_ENGINE` replaces the example's `js_engine qjs;`, and the lane fails
+unless `/__antibot_status` names that engine, or QuickJS when it is unset.
+The lane's copy sets a header in the server block, which the challenge must
+keep through `add_header_inherit merge`, and checks that `/robots.txt` and
+`/.well-known/` reach the backend ungated. An
 `X-Real-IP` header from the lane's own host sets the client address, through
 `set_real_ip_from` and `real_ip_header`.
 
@@ -308,13 +311,12 @@ against a stub `gh`, and checks that `release.yml` runs the gate before the
 build and before signing, on every push, because a release runs them once.
 
 The `example` job runs `test/nginx/check.sh`, the [nginx lane](#under-nginx),
-on one runner in five configurations: under the nginx and njs `ubuntu-26.04`
-ships, njs 0.9.4, under the njs engine; and under nginx.org's mainline and
-stable packages, unpacked by `test/nginx/nginx-org.sh`, each under
-`js_engine njs` and `js_engine qjs`. `NGINX_MAINLINE`, `NGINX_STABLE` and
+on one runner in four configurations: nginx.org's mainline and stable
+packages, unpacked by `test/nginx/nginx-org.sh`, each under `js_engine njs`
+and `js_engine qjs`. The example is written for nginx.org's packages. `NGINX_MAINLINE`, `NGINX_STABLE` and
 `NJS` in `build.yml` pin those versions, and the job writes a warning when a
 channel has a newer one; raise them by hand. The lane is the only place the
-module runs in njs, not node. Under the image's nginx the job then runs
+module runs in njs, not node. The job also runs
 `test/browser/page.mjs` in the runner's Chrome, once on the wasm solver and
 once with the JIT off, so the page solves, sends its report and is accepted
 under the documented policy in a real browser, and each again with

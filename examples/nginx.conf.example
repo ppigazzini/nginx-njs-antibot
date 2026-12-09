@@ -1,9 +1,8 @@
-# Minimal wiring for nginx-njs-antibot.
+# Minimal wiring for nginx-njs-antibot, for nginx.org's packages: nginx
+# 1.29.3 or later and its njs module, 1.0.1 or later.
 # Replace SERVER_NAME. Secret: openssl rand -hex 32. Validate: nginx -t
 # https://nginx.org/en/docs/njs/
 
-# Debian and Ubuntu load the module from /etc/nginx/modules-enabled; drop
-# this line there.
 load_module modules/ngx_http_js_module.so;
 
 # Each variable reaches the module from the environment nginx started in, and
@@ -24,18 +23,22 @@ env ANTIBOT_WINDOW_SIZE;
 env ANTIBOT_COOKIE_TTL;
 env ANTIBOT_CHALLENGE_LOG_LEVEL;
 env ANTIBOT_REPORT_PATH;
+env ANTIBOT_TRANSLATION_PREFIX;
 
 events {
     worker_connections 1024;
 }
 
 http {
+    # QuickJS, which nginx.org recommends; its njs engine is deprecated and
+    # costs a request about three times as much here.
+    js_engine qjs;
     js_path   /etc/nginx/njs/;
     js_import antibot from antibot.js;
 
-    # njs creates a VM per request, so the counters live here or nowhere.
-    # Without this the gate works and /__antibot_status says the zone is
-    # missing.
+    # A module variable does not outlive a request under the njs engine, or
+    # a context under QuickJS, so the counters live here or nowhere. Without
+    # this the gate works and /__antibot_status says the zone is missing.
     js_shared_dict_zone zone=antibot:32k type=number;
 
     upstream backend {
@@ -63,11 +66,13 @@ http {
             internal;
             js_content antibot.serve_challenge;
 
-            # The page carries its script and style inline, builds the JS
-            # solver with new Function, compiles the wasm one, runs both in a
-            # blob worker, and sends its solve report to this origin. A
-            # site-wide policy stricter than this stops every solver and the
-            # visitor reads "Verification failed".
+            # The page carries its script and style inline, compiles the
+            # SIMD solver, builds the JS solver with new Function, runs both
+            # in a blob worker, and sends its solve report to this origin.
+            # docs/installation.md says what a stricter policy stops. An
+            # add_header here would replace the server block's; merge keeps
+            # them.
+            add_header_inherit merge;
             # add_header Content-Security-Policy "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:; style-src 'unsafe-inline'; worker-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'" always;
         }
 
@@ -92,6 +97,17 @@ http {
         # Non-browser routes, and anything that receives a submission, must
         # precede the catch-all: a request the gate challenges loses its body.
         location ~ ^/api/ {
+            proxy_pass http://backend;
+        }
+
+        # Read by crawlers and other clients that run no page. Gated, a
+        # crawler takes the challenge page, a 200, for the robots rules, and
+        # RFC 9309 allows everything when a file holds none.
+        location = /robots.txt {
+            proxy_pass http://backend;
+        }
+
+        location ^~ /.well-known/ {
             proxy_pass http://backend;
         }
 

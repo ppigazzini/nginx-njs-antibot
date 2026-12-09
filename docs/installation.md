@@ -7,7 +7,10 @@
   and
   [`ngx_http_auth_request_module`](https://nginx.org/en/docs/http/ngx_http_auth_request_module.html),
   and `js_engine qjs;` in the `http` block with njs 1.0.1 or later.
-  [decisions](decisions.md#the-gate) says why. The module also runs under
+  [decisions](decisions.md#the-gate) says why. The example is written for
+  nginx.org's packages, nginx 1.29.3 or later, which adds
+  `add_header_inherit`; nginx.org's 1.31.11 and 1.30.9 fix a use-after-free
+  in subrequests, CVE-2026-137663, and the gate works by subrequest. The module also runs under
   the njs engine, nginx's default, which nginx.org deprecates.
   `/__antibot_status` names the engine and the njs version.
   [development](development.md#continuous-integration) lists the nginx and
