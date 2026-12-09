@@ -137,7 +137,7 @@ start_nginx
 echo "== the gate =="
 
 body=$(curl -ks "$URL/")
-echo "$body" | grep -q 'Verifying you are not a bot' \
+grep -q 'Verifying you are not a bot' <<<"$body" \
     || { echo "$body" | head -20; fail "a gated route did not return the challenge page"; }
 ok "a gated route is answered with the challenge page"
 
@@ -146,9 +146,9 @@ code=$(curl -ks -o /dev/null -w '%{http_code}' "$URL/")
 ok "a challenged request answers 200"
 
 headers=$(curl -ksI "$URL/")
-echo "$headers" | grep -qi '^x-content-type-options: *nosniff' \
+grep -qi '^x-content-type-options: *nosniff' <<<"$headers" \
     || { echo "$headers"; fail "nosniff missing"; }
-echo "$headers" | grep -qi '^cache-control: *no-store' || fail "no-store missing"
+grep -qi '^cache-control: *no-store' <<<"$headers" || fail "no-store missing"
 ok "nosniff and no-store present"
 
 csp=$(echo "$headers" | tr -d '\r' | sed -n 's/^[Cc]ontent-[Ss]ecurity-[Pp]olicy: //p')
@@ -164,14 +164,14 @@ ok "the documented policy is served: $csp"
 
 echo "== the page =="
 
-echo "$body" | grep -q 'WebAssembly.compile' || fail "no wasm solver in the page"
-echo "$body" | grep -q 'function jsSolver'   || fail "no JS solver in the page"
+grep -q 'WebAssembly.compile' <<<"$body" || fail "no wasm solver in the page"
+grep -q 'function jsSolver' <<<"$body"   || fail "no JS solver in the page"
 ok "the page carries both solvers"
 
 wasm=$(dirname "$MODULE")/pow_solver.wasm
 if [ -f "$wasm" ]; then
     b64=$(base64 < "$wasm" | tr -d '\n')
-    echo "$body" | grep -qF "$b64" || fail "the page does not carry the built wasm"
+    grep -qF "$b64" <<<"$body" || fail "the page does not carry the built wasm"
     ok "the page carries the compiled solver"
 fi
 
@@ -182,9 +182,9 @@ echo "== settings from the environment =="
 stop_nginx
 start_nginx ANTIBOT_POW_BITS=8 ANTIBOT_SITE_NAME='CI & Co'
 page=$(curl -ks "$URL/")
-echo "$page" | grep -q ',bits=8;' \
+grep -q ',bits=8;' <<<"$page" \
     || { echo "$page" | grep -o 'bits=[0-9]*' | head -1; fail "ANTIBOT_POW_BITS did not reach the page"; }
-echo "$page" | grep -q '<h1>CI &amp; Co</h1>' \
+grep -q '<h1>CI &amp; Co</h1>' <<<"$page" \
     || { echo "$page" | grep -o '<h1>.*</h1>' | head -1; fail "ANTIBOT_SITE_NAME did not reach the page escaped"; }
 ok "bits=8 and the escaped site name came from the environment"
 stop_nginx
@@ -225,7 +225,7 @@ body=$(curl -ks -A "$ua" -H "Cookie: $cookie" "$URL/")
 ok "a solved cookie reaches the backend"
 
 body=$(curl -ks -A 'a-different-agent/1.0' -H "Cookie: $cookie" "$URL/")
-echo "$body" | grep -q 'Verifying you are not a bot' \
+grep -q 'Verifying you are not a bot' <<<"$body" \
     || { echo "$body" | head -20; fail "the cookie was accepted for another identity"; }
 ok "the cookie does not travel to another identity"
 
@@ -265,7 +265,7 @@ body=$(with -H "Cookie: $name=0.0" -H "Cookie: $cookie")
 [ "$body" = "backend-root" ] || fail "a second Cookie header masked the valid cookie"
 for value in '' 'notaslot.notanonce' '0.0'; do
     body=$(with -H "Cookie: $name=$value")
-    echo "$body" | grep -q 'Verifying you are not a bot' \
+    grep -q 'Verifying you are not a bot' <<<"$body" \
         || fail "cookie value '$value' was not challenged"
 done
 ok "duplicate, repeated header, empty and malformed all handled"
@@ -276,9 +276,9 @@ echo "== routes =="
 # never reaches the backend. Asserted so the behaviour is recorded rather than
 # discovered.
 body=$(curl -ks -X POST -d 'field=value' "$URL/")
-echo "$body" | grep -q 'Verifying you are not a bot' \
+grep -q 'Verifying you are not a bot' <<<"$body" \
     || { echo "$body" | head -20; fail "a gated POST was not challenged"; }
-if echo "$body" | grep -q 'backend-root'; then
+if grep -q 'backend-root' <<<"$body"; then
     fail "a gated POST reached the backend"
 fi
 ok "a gated POST is challenged and loses its body"
