@@ -68,26 +68,23 @@ it. The cost of reusing a cookie is the rate limit
 **The challenge page is never cached.** It carries a per-identity challenge,
 so a shared cache entry would hand one identity's challenge to another.
 
-**The page stops after two refused solves, counted in the tab.** A cookie the
-gate refuses brings the page back, and the page solved again without end:
-against a gate that refused every cookie it solved 1,093 times in two
-minutes at 12 bits. An address that changes between requests, two hosts that
-disagree in a setting and two clocks that disagree at a slot boundary each
-refuse a solved cookie. The page keeps the time of each solve in
-`sessionStorage` and shows the refusal, with a retry, once it finds two
-within `WINDOW_SIZE`. A cookie is accepted until the end of the slot after
-the one that issued it, so two solves that close together mean a refusal
-while a solve takes less than `WINDOW_SIZE`. A count on the server would need
-per-identity state, and the identity is what changed. A browser without the
-storage solves each time.
+**The page solves on every load.** A cookie the gate refuses brings the
+page back, and the page solves again. The tab cannot tell a refused cookie
+from an identity that changed between two accepted ones: a visitor behind a
+VPN that changes its exit, or a browser that moves between IPv4 and IPv6,
+solves once per address, and each of those cookies is accepted. A page that
+stops after two solves within `WINDOW_SIZE` stops that visitor at the third
+challenge. The cost falls on a client the gate refuses on every request, such
+as one whose egress rotates per connection: against a gate that refuses
+every cookie, a browser solves 1,093 times in two minutes at 12 bits.
 
-**The page meets WCAG 2.2 AA where it shows text.** The failure and the
-refusal are alerts, coloured at 5.9:1 on the light background and 6.4:1 on
+**The page meets WCAG 2.2 AA where it shows text.** The failure is an
+alert, coloured at 5.9:1 on the light background and 6.4:1 on
 the dark, where the light scheme's red read 2.7:1. The percentage changes on
 every message a worker sends and is hidden from screen readers; a status
 region of its own says each quarter reached, so announcements do not queue.
 The spinner stops for a visitor who asks for reduced motion and is hidden
-when the page fails or stops.
+when the page fails.
 
 **The page starts one set of workers.** A browser that cannot pass the
 compiled module to a worker throws from `postMessage` after the workers
@@ -228,7 +225,7 @@ quote or a brace wrong in the page reached a browser rather than the build.
 
 **The page is a template split into parts, not substituted into.** The
 template is `src/page.html`, 4.6 KB, and the solver goes in as a value, so
-the split scans the template and never the 23 KB page. Substituting into the
+the split scans the template and never the 21 KB page. Substituting into the
 assembled page would put its length, which is mostly the embedded solver,
 into the cost of serving one. node splits once and QuickJS once per context
 ([the gate](#the-gate)).

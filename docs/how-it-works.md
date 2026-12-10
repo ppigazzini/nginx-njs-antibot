@@ -72,15 +72,13 @@ cap.
 
 ```mermaid
 flowchart TD
-    page["the challenge page"] --> twice{"two solves in this tab<br/>within WINDOW_SIZE?"}
-    twice -->|"yes"| refused["the site refused<br/>the answer, and a retry"]
-    twice -->|"no"| compile{"the SIMD solver<br/>compiles?"}
+    page["the challenge page"] --> compile{"the SIMD solver<br/>compiles?"}
     compile -->|"yes"| wasm["workers run the wasm solver"]
     compile -->|"no, or no WebAssembly"| js["workers run the JS solver"]
     wasm --> pool["hardwareConcurrency / 2 workers, 1 to 8,<br/>each on its own blocks of 262,144 nonces"]
     js --> pool
     pool -->|"a nonce found"| store{"cookie stored<br/>and read back?"}
-    store -->|"yes"| done["solve recorded in the tab,<br/>report sent, page loaded again"]
+    store -->|"yes"| done["solve report sent,<br/>page loaded again"]
     store -->|"no, as over HTTP"| failed["Verification failed"]
     pool -->|"every worker exhausted"| failed
 ```

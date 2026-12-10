@@ -28,9 +28,8 @@
   change the challenge or the name it is stored under, and the fifth changes
   how much work it takes. A
   host that differs in any of them answers 401 and serves the challenge again,
-  so a visitor whose requests reach both solves again on a request that
-  reaches the one that disagrees, and the page stops after two solves within
-  `WINDOW_SIZE` and says the site refused its answer.
+  so a visitor whose requests reach both solves again on each request that
+  reaches the one that disagrees.
 - Every host serving the site keeps its clock synchronised, by NTP or the
   platform's time service. A slot is the Unix time divided by
   `WINDOW_SIZE`, and a cookie from a slot after a host's own is refused, so

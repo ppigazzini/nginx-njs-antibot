@@ -227,8 +227,7 @@ taskset -c 2 node test/bench/rate.mjs in-place="$here/dist/pow_solver.wasm" \
 node's own WebSocket and HTTP, with no dependency. `page.mjs` serves the page a
 built module emits under the policy the example sets, solves it in the
 browser, and exits non-zero unless the cookie is accepted and the report is
-taken. With `--refuse` the gate refuses every cookie, and the run passes when
-the page solves twice, shows the refusal and is not served again.
+taken.
 
 ## Native checks
 
@@ -315,8 +314,7 @@ channel has a newer one; raise them by hand. The lane is the only place the
 module runs in njs, not node. The job also runs
 `test/browser/page.mjs` in the runner's Chrome, once on the wasm solver and
 once with the JIT off, so the page solves, sends its report and is accepted
-under the documented policy in a real browser, and each again with
-`--refuse`, so the page stops after two refused solves.
+under the documented policy in a real browser.
 
 The `mutants` job runs `test/mutants.mjs` against the artifact the `build` job
 uploaded. It is separate because it runs a suite per mutation.

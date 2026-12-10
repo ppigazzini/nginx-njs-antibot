@@ -123,7 +123,7 @@ mean solve of m seconds, the share refused is
 (m/W)(e^(-W/m) - e^(-2W/m)). Without a JIT at 22 bits, m is 65s on four
 workers and 221s on one: at a window of 60s, 26% and 67% of those solves
 are refused; at the floor of 300s, 0.2% and 14%; at the default of 21600s,
-none. The page stops after two refused solves
+none. The page solves again after a refusal
 ([decisions](decisions.md#the-cookie)).
 
 For reference, [Anubis](references.md#comparable-systems) expresses

@@ -181,20 +181,15 @@ jobs:
         run: shellcheck test/nginx/check.sh test/nginx/nginx-org.sh test/native/check.sh test/release/check.sh test/release/guards.sh test/release/gate.sh build.sh
       # The page in a real browser, under the policy the example sets: once on
       # the wasm solver, and once with the JIT off, where Chromium has no
-      # WebAssembly and the page runs the JS solver; then each again against a
-      # gate that refuses every cookie, where the page must stop after two
-      # solves. The browser loads only a page this job serves, and runs
-      # without its sandbox, which needs user namespaces the runner image
-      # restricts.
+      # WebAssembly and the page runs the JS solver. The browser loads only a
+      # page this job serves, and runs without its sandbox, which needs user
+      # namespaces the runner image restricts.
       - name: the page in Chromium
         run: |
           chrome=$(command -v google-chrome)
           "$chrome" --version
           node test/browser/page.mjs "$chrome" dist/antibot.js --bits 18 --no-sandbox
           node test/browser/page.mjs "$chrome" dist/antibot.js --bits 16 --no-sandbox \
-            --js-flags=--jitless
-          node test/browser/page.mjs "$chrome" dist/antibot.js --bits 12 --refuse --no-sandbox
-          node test/browser/page.mjs "$chrome" dist/antibot.js --bits 12 --refuse --no-sandbox \
             --js-flags=--jitless
       - name: unpack nginx and the njs module from nginx.org
         run: |

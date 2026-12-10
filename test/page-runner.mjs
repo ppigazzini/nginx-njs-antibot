@@ -9,9 +9,9 @@
  *
  * Resolves with the cookies the page set and the reports it sent through
  * navigator.sendBeacon, once it calls location.reload() or reveals the
- * failure or the refusal message. options.sessionStorage, an object with
- * getItem and setItem, is the tab's storage; one object passed to several
- * runs is one tab reloading. Without it the page finds no storage.
+ * failure message. options.sessionStorage, an object with getItem and
+ * setItem, is the tab's storage; one object passed to several runs is one tab
+ * reloading.
  * options.refuseModule has postMessage throw for a message carrying the
  * compiled module, as a browser that cannot pass it to a worker does.
  *
@@ -52,7 +52,6 @@ export function runChallengePage(html, options = {}) {
             cookies: cookies.slice(),
             beacons: beacons.slice(),
             progress: elements.pct.textContent,
-            retry: elements.retry.onclick,
             announced: elements.say.said.slice(),
             spinning: !elements.spin.hidden,
             maxAlive,
@@ -61,9 +60,8 @@ export function runChallengePage(html, options = {}) {
             workers: workers.length,
             ...extra
         }));
-        /* The page reveals one of these to report failure or refusal.
-           Resolving there reports it at once rather than through the
-           timeout. */
+        /* The page reveals this to report failure. Resolving there reports
+           it at once rather than through the timeout. */
         const revealed = (result) => ({
             stored: true,
             get hidden() { return this.stored; },
@@ -75,8 +73,6 @@ export function runChallengePage(html, options = {}) {
         const elements = {
             pct: { textContent: '' },
             err: revealed({ failed: true }),
-            refused: revealed({ refused: true }),
-            retry: { onclick: null },
             spin: { hidden: false },
             /* Each text written to the status region is one announcement. */
             say: {
