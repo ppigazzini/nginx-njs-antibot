@@ -163,7 +163,7 @@ catch-all and the backend, one request per solve, and nothing is counted.
 `status(r)` returns the counters as text:
 
 ```
-version 0.0.3
+version 0.0.4
 engine QuickJS 1.0.2
 bits 22
 window 21600
