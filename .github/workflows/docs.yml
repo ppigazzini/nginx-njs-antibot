@@ -35,7 +35,7 @@ jobs:
       - name: the site, built strict
         run: uv run --no-sync zensical build --strict
       # zensical writes ./site; upload-pages-artifact reads ./_site unless told.
-      - uses: actions/upload-pages-artifact@v5.0.0
+      - uses: actions/upload-pages-artifact@v5.0.1
         with:
           path: site
 
